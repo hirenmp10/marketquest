@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS profiles(id text PRIMARY KEY, name text NOT NULL DEFAULT 'Explorer', preferences text NOT NULL DEFAULT '{}', onboarded integer NOT NULL DEFAULT 0, adult integer NOT NULL DEFAULT 0, share integer NOT NULL DEFAULT 0, created text NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions(digest text PRIMARY KEY, owner text NOT NULL REFERENCES profiles ON DELETE CASCADE, expires bigint NOT NULL);
+CREATE TABLE IF NOT EXISTS wallets(owner text PRIMARY KEY REFERENCES profiles ON DELETE CASCADE, cash bigint NOT NULL CHECK(cash>=0), realized bigint NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS holdings(owner text REFERENCES profiles ON DELETE CASCADE, symbol text, qty integer NOT NULL CHECK(qty>=0), basis bigint NOT NULL CHECK(basis>=0), PRIMARY KEY(owner,symbol));
+CREATE TABLE IF NOT EXISTS orders(id text PRIMARY KEY,owner text NOT NULL REFERENCES profiles ON DELETE CASCADE,request_id text NOT NULL,symbol text NOT NULL,side text NOT NULL CHECK(side IN ('buy','sell')),kind text NOT NULL,qty integer NOT NULL CHECK(qty>0),cap bigint NOT NULL,status text NOT NULL,tick integer NOT NULL,price bigint NOT NULL DEFAULT 0,fee bigint NOT NULL DEFAULT 0,filled_tick integer, UNIQUE(owner,request_id));
+CREATE INDEX IF NOT EXISTS orders_pending ON orders(owner,status);
+CREATE TABLE IF NOT EXISTS watchlist(owner text REFERENCES profiles ON DELETE CASCADE,symbol text,PRIMARY KEY(owner,symbol));
+CREATE TABLE IF NOT EXISTS journals(id text PRIMARY KEY,owner text NOT NULL REFERENCES profiles ON DELETE CASCADE,body text NOT NULL,created text NOT NULL);
+CREATE TABLE IF NOT EXISTS worlds(id integer PRIMARY KEY,title text NOT NULL);
+CREATE TABLE IF NOT EXISTS objectives(id text PRIMARY KEY,world integer NOT NULL REFERENCES worlds,topic text NOT NULL,reference text NOT NULL);
+CREATE TABLE IF NOT EXISTS lessons(id text PRIMARY KEY,objective text NOT NULL REFERENCES objectives,version text NOT NULL,source text NOT NULL,status text NOT NULL,body text NOT NULL);
+CREATE TABLE IF NOT EXISTS assignments(owner text REFERENCES profiles ON DELETE CASCADE,lesson text REFERENCES lessons,created text NOT NULL,PRIMARY KEY(owner,lesson));
+CREATE TABLE IF NOT EXISTS attempts(id text PRIMARY KEY, owner text NOT NULL REFERENCES profiles ON DELETE CASCADE,lesson text NOT NULL REFERENCES lessons,correct integer NOT NULL,created text NOT NULL);
+CREATE TABLE IF NOT EXISTS mastery(owner text REFERENCES profiles ON DELETE CASCADE,objective text REFERENCES objectives,score integer NOT NULL,attempts integer NOT NULL,review text NOT NULL,PRIMARY KEY(owner,objective));
+CREATE TABLE IF NOT EXISTS xp(owner text REFERENCES profiles ON DELETE CASCADE,event text,amount integer NOT NULL,created text NOT NULL,PRIMARY KEY(owner,event));
+CREATE TABLE IF NOT EXISTS settings(key text PRIMARY KEY,value text NOT NULL);
+INSERT INTO settings VALUES('lesson_xp','40') ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS leagues(id text PRIMARY KEY,name text NOT NULL,creator text NOT NULL REFERENCES profiles ON DELETE CASCADE,invite text UNIQUE NOT NULL,expires text NOT NULL);
+CREATE TABLE IF NOT EXISTS members(league text REFERENCES leagues ON DELETE CASCADE,owner text REFERENCES profiles ON DELETE CASCADE,PRIMARY KEY(league,owner));
+CREATE TABLE IF NOT EXISTS ai_usage(id text PRIMARY KEY,owner text REFERENCES profiles ON DELETE CASCADE,day text NOT NULL,tokens integer NOT NULL,provider text NOT NULL);
+CREATE INDEX IF NOT EXISTS ai_daily ON ai_usage(day,owner);
+CREATE TABLE IF NOT EXISTS notices(owner text REFERENCES profiles ON DELETE CASCADE,kind text,day text,body text NOT NULL,PRIMARY KEY(owner,kind,day));
+CREATE TABLE IF NOT EXISTS audit(id text PRIMARY KEY,actor text NOT NULL,action text NOT NULL,created text NOT NULL);
+CREATE TABLE IF NOT EXISTS plans(owner text REFERENCES profiles ON DELETE CASCADE,tool text,inputs text NOT NULL,PRIMARY KEY(owner,tool));
+CREATE TABLE IF NOT EXISTS rate_limits(key text PRIMARY KEY,slot bigint NOT NULL,count integer NOT NULL);
+

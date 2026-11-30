@@ -1,0 +1,35 @@
+'use client';
+import {useState,useEffect,useCallback,lazy,Suspense} from 'react';
+import {Compass,LayoutDashboard,Map,ChartCandlestick,Wallet,FlaskConical,Flag,Users,Settings2,Bell,ChevronRight,PanelLeft,ShieldCheck,Command as CommandIcon,Menu,X,Check,Leaf,Mountain,Sparkles,ArrowUpRight} from 'lucide-react';
+import {Context,type Command} from './shared';
+import {titles,views,type View} from './navigation';
+import type {State} from '@/lib/state';
+import Home from './Home';
+import Link from 'next/link';
+import {auth} from './auth';
+import AuthPanel from './AuthPanel';
+const Academy=lazy(()=>import('./Academy')), Exchange=lazy(()=>import('./Exchange')), More=lazy(()=>import('./More'));
+const nav=[{label:'Workspace',items:[['home',LayoutDashboard],['learn',Map],['market',ChartCandlestick],['portfolio',Wallet],['lab',FlaskConical]]},{label:'Community',items:[['quests',Flag],['friends',Users]]}] as const;
+let initialRequest:Promise<{state?:State;error?:string}>|null=null;
+async function request(op:string,data?:unknown){const session=auth?(await auth.auth.getSession()).data.session:null;const res=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.access_token}:{})},body:JSON.stringify({op,data})});return res.json()}
+export default function Game({initial}:{initial:View}){
+ const [v,setView]=useState(initial),[s,setState]=useState<State|null>(null),[error,setError]=useState(''),[toast,setToast]=useState(''),[busy,setBusy]=useState(false),[mobile,setMobile]=useState(false),[offline,setOffline]=useState(false),[theme,setTheme]=useState('dark');
+ const start=useCallback(()=>{initialRequest??=request('state').finally(()=>{initialRequest=null});initialRequest.then(r=>{if(r.state)setState(r.state);else setError(r.error||'Unable to open workspace')}).catch(()=>setError('Connection unavailable. Retry when online.'))},[]);
+ useEffect(()=>{start();const t=localStorage.getItem('mq-theme')||'dark';document.documentElement.dataset.theme=t;queueMicrotask(()=>setTheme(t));const pop=()=>{const p=location.pathname.split('/')[1]||'home';if(views.includes(p as View))setView(p as View)};const update=()=>setOffline(!navigator.onLine);queueMicrotask(update);window.addEventListener('popstate',pop);window.addEventListener('offline',update);window.addEventListener('online',update);if('serviceWorker'in navigator&&process.env.NODE_ENV==='production')navigator.serviceWorker.register('/sw.js').catch(()=>{});return()=>{window.removeEventListener('popstate',pop);window.removeEventListener('online',update);window.removeEventListener('offline',update)}},[start]);
+ useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(''),4800);return()=>clearTimeout(timer)},[toast]);
+ const go=(p:View)=>{setView(p);setMobile(false);history.pushState(null,'',p==='home'?'/':'/'+p);window.scrollTo(0,0)};
+ const cmd:Command=async(op,data)=>{setBusy(true);try{const r=await request(op,data);if(r.error){setToast(r.error);return null}if(r.state)setState(r.state);return {result:r.result}}catch{setToast('Connection interrupted. Refresh before retrying.');return null}finally{setBusy(false)}};
+ const toggle=()=>{const next=theme==='dark'?'light':'dark';setTheme(next);document.documentElement.dataset.theme=next;localStorage.setItem('mq-theme',next)};
+ const Avatar=s?.profile.preferences.avatar==='Leaf'?Leaf:s?.profile.preferences.avatar==='Mountain'?Mountain:Compass;
+ const navButton=(p:View,I:typeof Compass,label?:string)=><a key={p} href={p==='home'?'/':'/'+p} aria-current={v===p?'page':undefined} onClick={e=>{if(!e.ctrlKey&&!e.metaKey){e.preventDefault();go(p)}}} className={'navitem '+(v===p?'active':'')}><I size={18}/><span>{label||titles[p]}</span>{v===p&&<i/>}</a>;
+ return <div className="shell"><a className="skip" href="#main">Skip to content</a>{mobile&&<button aria-label="Close navigation" className="scrim" onClick={()=>setMobile(false)}/>}
+ <aside className={mobile?'rail open':'rail'}><Link className="brand" href="/" onClick={e=>{e.preventDefault();go('home')}}><span className="brandmark"><Compass size={27} strokeWidth={2.2}/></span><span>Market<span>Quest</span></span></Link>
+ <div className="railnav">{nav.map(group=><div key={group.label}><div className="navlabel">{group.label}</div>{group.items.map(([p,I])=>navButton(p,I))}</div>)}</div>
+ <div className="railfoot"><button className="mentor-card" onClick={()=>go('mentor')}><span className="mentor-icon"><Sparkles size={19}/></span><span><b>AI mentor</b><small>Your study companion</small></span><ArrowUpRight size={15}/></button>{navButton('profile',Settings2)}{s?.admin&&navButton('admin',ShieldCheck)}<button className="legalfoot" onClick={()=>go('legal')}>Terms & privacy</button></div></aside>
+ <div className="mainwrap"><header className="topbar"><div className="crumb"><button className="mobile-menu iconbtn" aria-label="Open navigation" onClick={()=>setMobile(true)}><Menu size={19}/></button><PanelLeft className="desk" size={16}/><span className="desk">Workspace</span><ChevronRight className="desk" size={14}/><b>{titles[v]}</b></div><div className="topactions"><span className="mode"><i/>{s?.mode==='hosted'?'Learning workspace':'Demo workspace'}</span><button className="iconbtn" aria-label="Notifications" onClick={()=>go('notices')}><Bell size={18}/></button><button className="avatar" aria-label="Open profile" onClick={()=>go('profile')}><Avatar size={20}/></button></div></header>
+ <main id="main" tabIndex={-1}>{offline&&<p className="notice">Offline · <a href="/offline.html">Read the saved field guide</a></p>}{s?<Context.Provider value={{s,go,cmd,notify:setToast,busy}}><Suspense fallback={<div className="loading">Opening workspace…</div>}>{v==='home'?<Home/>:v==='learn'?<Academy/>:['market','portfolio'].includes(v)?<Exchange key={v} portfolio={v==='portfolio'}/>:<More key={v} view={v} toggleTheme={toggle} theme={theme}/>}</Suspense></Context.Provider>:error?<div className="access"><h1>Open your workspace</h1><p>{error}</p>{auth&&<AuthPanel onDone={start}/>}<button onClick={start}>Retry connection</button></div>:<div className="loading" role="status"><Compass/> Opening your adventure…</div>}</main>
+ <footer className="pagefoot"><span><CommandIcon size={13}/> MarketQuest</span><span>Learn. Practice. Grow.</span></footer></div>
+ <nav aria-label="Mobile navigation" className="bottomnav">{([['home',LayoutDashboard,'Home'],['learn',Map,'Learn'],['market',ChartCandlestick,'Market'],['quests',Flag,'Quests'],['profile',Settings2,'Profile']] as const).map(([p,I,label])=>navButton(p,I,label))}</nav>
+ {toast&&<div className="toast" role="status"><Check size={16}/>{toast}<button aria-label="Dismiss message" onClick={()=>setToast('')}><X size={15}/></button></div>}</div>;
+}
+
