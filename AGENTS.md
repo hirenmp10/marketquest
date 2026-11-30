@@ -1,0 +1,2 @@
+# Working on MarketQuest
+Use Node 24 and npm. Keep all progression and financial mutations on the server. Quantities must be positive integers and monetary amounts integer paise. Keep synthetic prices labelled. Never activate paid APIs or external quotes by default. Run lint, typecheck, tests and a production build before handing off a change. Record verified workflows and pending gates in docs/BUILD_STATUS.md.
