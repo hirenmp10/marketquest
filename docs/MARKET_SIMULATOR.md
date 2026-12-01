@@ -1,0 +1,9 @@
+# Virtual exchange
+
+Ten fictional companies represent eight sectors. Each minute advances a simulator tick. A seed, broad cyclical factor, shared sector changes, fictional event shocks and company factors generate reproducible OHLCV bars. Quotes repeat after 720 ticks. The market page labels the simulator and provides time ranges, candles, lines, volume, watchlists and a separate fictional event. Replay exercises can move independently of wallet time. No exchange feed or brokerage is connected.
+
+A market fill uses a server-calculated close with configurable slippage. By default slippage is 5 basis points and fees are 10 basis points rounded up to the next paisa. A buy limit reserves maximum cost plus fees. A sell limit reserves shares. Evaluation uses synthetic closes and slippage at each tick from order placement through the current tick, stopping at the first eligible fill. The next account request materializes resting orders. The repeating series bounds the search to one full cycle. A cancellation settles eligible fills first. On first use the server persists the seed, fees and slippage for the exchange. Changing environment variables later cannot reprice an existing book.
+
+Buying adds gross cost and fees to position basis. Selling removes proportional basis rounded to integer paise. Selling the final share clears the full basis. Realized P&L equals net sale proceeds minus removed basis. Unrealized P&L equals current market value minus remaining basis. Equity equals cash plus marked holdings. Equity history reconstructs from fills; no invented market returns appear in portfolio performance. Overselling, negative cash, stale quotes and conflicting idempotency keys are rejected.
+
+This simplified market models full fills, deterministic prices and virtual fees. It omits intratick matching, exchange calendars, real spreads, taxes, leverage and derivatives. Fictional company financials are educational assumptions.
