@@ -1,0 +1,28 @@
+CREATE TABLE IF NOT EXISTS consent_records(id text PRIMARY KEY,owner text NOT NULL REFERENCES profiles ON DELETE CASCADE,kind text NOT NULL,allowed integer NOT NULL,recorded text NOT NULL);
+CREATE TABLE IF NOT EXISTS generation_jobs(key text PRIMARY KEY,expires bigint NOT NULL);
+CREATE TABLE IF NOT EXISTS mentor_cache(key text PRIMARY KEY,body text NOT NULL,created text NOT NULL);
+CREATE TABLE IF NOT EXISTS group_quizzes(league text REFERENCES leagues ON DELETE CASCADE,week text,owner text REFERENCES profiles ON DELETE CASCADE,correct integer NOT NULL CHECK(correct IN (0,1)),PRIMARY KEY(league,week,owner));
+CREATE TABLE IF NOT EXISTS group_budgets(league text REFERENCES leagues ON DELETE CASCADE,week text,owner text REFERENCES profiles ON DELETE CASCADE,essentials integer NOT NULL,savings integer NOT NULL,optional integer NOT NULL,PRIMARY KEY(league,week,owner));
+CREATE TABLE IF NOT EXISTS reports(id text PRIMARY KEY,owner text REFERENCES profiles ON DELETE CASCADE,league text REFERENCES leagues ON DELETE CASCADE,reason text NOT NULL,status text NOT NULL,created text NOT NULL);
+CREATE TABLE IF NOT EXISTS scheduled_jobs(key text PRIMARY KEY,finished text NOT NULL,processed integer NOT NULL);
+CREATE INDEX IF NOT EXISTS xp_by_owner_day ON xp(owner,created);
+CREATE INDEX IF NOT EXISTS assigned_lessons ON assignments(owner,created);
+CREATE INDEX IF NOT EXISTS journal_by_owner ON journals(owner,created);
+CREATE INDEX IF NOT EXISTS approved_lessons ON lessons(objective,status);
+CREATE INDEX IF NOT EXISTS membership_by_owner ON members(owner);
+
+CREATE TABLE IF NOT EXISTS suspended_leagues(league text PRIMARY KEY REFERENCES leagues ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS scenarios(id text PRIMARY KEY,name text NOT NULL,seed integer NOT NULL,start integer NOT NULL,lesson text NOT NULL);
+INSERT INTO scenarios VALUES('campus','Campus expansion',41,38,'Track how a broad upswing and company-specific moves interact.') ON CONFLICT DO NOTHING;
+INSERT INTO scenarios VALUES('supply','Supply disruption',88,180,'Look for the largest fall from a previous price peak.') ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS activities(owner text REFERENCES profiles ON DELETE CASCADE,day text,kind text,PRIMARY KEY(owner,day,kind));
+CREATE TABLE IF NOT EXISTS assessments(id text PRIMARY KEY,owner text NOT NULL REFERENCES profiles ON DELETE CASCADE,world integer NOT NULL REFERENCES worlds,questions text NOT NULL,result text,created text NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS active_assessment ON assessments(owner,world) WHERE result IS NULL;
+INSERT INTO settings VALUES('mastery_xp','80') ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS expenses(id text PRIMARY KEY,owner text NOT NULL REFERENCES profiles ON DELETE CASCADE,category text NOT NULL,amount integer NOT NULL CHECK(amount>0),day text NOT NULL,request_id text NOT NULL,UNIQUE(owner,request_id));
+CREATE TABLE IF NOT EXISTS companies(symbol text PRIMARY KEY,name text NOT NULL,sector text NOT NULL,base_paise integer NOT NULL CHECK(base_paise>0));
+CREATE TABLE IF NOT EXISTS app_errors(id text PRIMARY KEY,route text NOT NULL,category text NOT NULL,created text NOT NULL);
+CREATE INDEX IF NOT EXISTS filled_order_window ON orders(owner,status,filled_tick);
+CREATE TABLE IF NOT EXISTS league_exclusions(league text REFERENCES leagues ON DELETE CASCADE,owner text REFERENCES profiles ON DELETE CASCADE,PRIMARY KEY(league,owner));
+CREATE TABLE IF NOT EXISTS ai_meter(usage_id text PRIMARY KEY REFERENCES ai_usage ON DELETE CASCADE,model text NOT NULL,rate_paise_per_million integer, CHECK(rate_paise_per_million>=0));
+INSERT INTO settings VALUES('league_enrolment','enabled') ON CONFLICT DO NOTHING;

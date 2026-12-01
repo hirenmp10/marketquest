@@ -1,22 +1,77 @@
-'use client';
-import {useState} from 'react';
-import {ArrowRight,BookOpen,Check,FlaskConical,Flag,MessageSquare,Plus,Send,Shield,Target,Trophy,Users,RotateCcw} from 'lucide-react';
-import {useGame,PageHead,Chip,Dialog} from './shared';
-import {calculators,calculate} from '@/lib/finance';
-import {objectives,worlds} from '@/lib/curriculum';
-import type {View} from './navigation';
-import Profile from './Profile';
-function Lab(){const {s,cmd,notify}=useGame();const [index,I]=useState(0),c=calculators[index];const initial=(i:number)=>JSON.parse(s.plans.find(p=>p.tool===calculators[i].name)?.inputs||JSON.stringify(calculators[i].defaults)) as number[];
- const [v,V]=useState(()=>initial(0).map(String)),result=v.some(x=>!x.trim())?null:calculate(c,v.map(Number));
- return <><PageHead eyebrow="PERSONAL FINANCE" title="Finance lab" sub="Experiment with everyday money decisions using hypothetical amounts."/><div className="lab-layout"><section className="panel tool-list">{calculators.map((tool,i)=><button className={i===index?'selected':''} key={tool.name} onClick={()=>{I(i);V(initial(i).map(String))}}><FlaskConical size={16}/>{tool.name}</button>)}</section><section className="panel feature form"><Chip>Interactive exercise</Chip><h2>{c.name}</h2>{c.fields.map((f,j)=><label key={f}>{f}<input type="number" min={0} step="any" value={v[j]} onChange={e=>V(v.map((n,k)=>k===j?e.target.value:n))}/></label>)}<div className="calc-answer" aria-live="polite"><small>PROJECTED RESULT</small><strong>{result===null?'Check inputs':result.toLocaleString('en-IN',{maximumFractionDigits:2})}</strong><span>{c.unit}</span></div><p>{c.note}</p><button className="primary" disabled={result===null} onClick={async()=>{if(await cmd('plan',{tool:c.name,values:v.map(Number)}))notify('Scenario saved')}}>Save scenario<Check size={16}/></button></section></div></>}
-function Quests(){const {s,go}=useGame(),next=objectives.find(o=>o.id===s.next)!,due=s.mastery.filter(m=>m.review<=s.today);
- const items=[{name:next.title,sub:'Complete your next academy lesson.',done:s.todayLessons>0,icon:BookOpen,target:'learn'},{name:'Review a concept',sub:due.length?due.length+' concepts are ready for revision.':'Revisit your learning atlas for practice.',done:false,icon:RotateCcw,target:'learn'},{name:'Plan your allowance',sub:'Calculate and save a hypothetical monthly budget.',done:s.plans.some(p=>p.tool==='Allowance budget'),icon:FlaskConical,target:'lab'},{name:'Observe a fictional company',sub:'Choose a company for your watchlist.',done:s.watchlist.length>0,icon:Target,target:'market'}] as const;
- return <><PageHead eyebrow="QUEST LOG" title="Your quests" sub="Short activities for today, with flexible pacing and room for revision."/><div className="dashboard-grid"><section className="panel feature"><h2>Daily objectives</h2>{items.map((q,i)=><button className="quickrow" key={q.name} onClick={()=>{if(i===0||i===1)sessionStorage.setItem('mq-open-objective',i===0?s.next:due[0]?.objective||s.completed[0]||s.next);go(q.target)}}><q.icon/><span className="grow"><b>{q.name}</b><small>{q.sub}</small></span>{q.done?<Check size={17}/>:<ArrowRight size={16}/>}</button>)}</section><div><section className="panel feature"><div className="cardhead"><Flag size={18}/><h2>Weekly challenge</h2></div><p>Complete three learning objectives over seven days.</p><progress max={3} value={Math.min(3,s.weeklyLessons)}/><small>{Math.min(3,s.weeklyLessons)} / 3 lessons</small></section><section className="panel feature"><h2><Trophy size={18}/> Achievements</h2><p>{s.completed.length?'First Financial Step · earned':'Complete a lesson to earn First Financial Step.'}</p>{worlds.filter(w=>w.topics.every((_,i)=>s.completed.includes(w.id+'-'+(i+1)))).map(w=><Chip key={w.id}>{w.name} graduate</Chip>)}</section></div></div></>}
-function Friends(){const {s,cmd,notify,go}=useGame(),[create,C]=useState(''),[join,J]=useState(''),[leaving,X]=useState('');return <><PageHead eyebrow="LEARNING COMMUNITY" title="Friends league" sub="Practise together in private groups and celebrate learning progress."/>{!s.profile.share?<section className="panel feature"><Shield/><h2>Choose what you share</h2><p>Private leagues are available to adults who opt in. Members see your nickname and learning XP.</p><button className="primary" onClick={()=>go('profile')}>Set sharing preferences<ArrowRight size={16}/></button></section>:<><div className="dashboard-grid">{(['create','join'] as const).map(action=><form className="panel feature form" key={action} onSubmit={async e=>{e.preventDefault();if(await cmd('group',{action,value:action==='create'?create:join})){C('');J('');notify(action==='create'?'Private league created':'League joined')}}}><h2>{action==='create'?'Create a private league':'Join with an invitation'}</h2><label>{action==='create'?'League name':'Invitation code'}<input required maxLength={60} value={action==='create'?create:join} onChange={e=>(action==='create'?C:J)(e.target.value)}/></label><button className="secondary"><Plus size={15}/>{action==='create'?'Create league':'Join league'}</button></form>)}</div>{s.groups.map(g=><section className="panel feature" key={g.id}><div className="cardhead"><Users size={18}/><h2>{g.name}</h2></div>{g.invite&&<p>Invitation <code>{g.invite}</code> · expires {g.expires.slice(0,10)} <button className="textlink" onClick={()=>cmd('group',{action:'renew',value:g.id})}>Renew</button></p>}<h3>Weekly learning leaderboard</h3>{g.members.map((m,i)=><div key={m.id} className="quickrow"><b>{i+1}</b><span className="grow">{m.name}</span><Chip>{m.xp} XP</Chip>{g.mine&&m.id!==g.creatorId&&<button onClick={()=>cmd('removeMember',{group:g.id,member:m.id})}>Remove</button>}</div>)}<button className="secondary" onClick={()=>X(g.id)}>{g.mine?'Close league':'Leave league'}</button></section>)}</>}{leaving&&<Dialog title="Confirm league change" close={()=>X('')}><p>Leave this group or close it for all members if you are the owner.</p><button className="secondary" onClick={async()=>{if(await cmd('group',{action:'leave',value:leaving}))X('')}}>Confirm</button></Dialog>}</>}
-function Mentor(){const {cmd,busy}=useGame(),[q,Q]=useState(''),[style,S]=useState('Beginner'),[ctx,C]=useState(false),[reply,R]=useState<{source:string;text:string}|null>(null);
- return <><PageHead eyebrow="STUDY COMPANION" title="Finance mentor" sub="Explore financial concepts with an on-demand reference tutor."/><section className="panel feature form"><Chip>Offline reference mentor</Chip><label>Teaching style<select value={style} onChange={e=>S(e.target.value)}>{['Beginner','With an example','In detail','Quiz me','Step by step','Review my progress'].map(x=><option key={x}>{x}</option>)}</select></label><label>Your question<textarea value={q} maxLength={600} onChange={e=>Q(e.target.value)} placeholder="How does compound interest work?"/></label><label className="check"><input type="checkbox" checked={ctx} onChange={e=>C(e.target.checked)}/>Use my learning and virtual portfolio context for this answer</label><button className="primary" disabled={busy||q.trim().length<2} onClick={async()=>{const r=await cmd<NonNullable<typeof reply>>('mentor',{question:q,style,context:ctx});if(r)R(r.result)}}>Ask mentor<Send size={15}/></button>{reply&&<div className="callout" role="status"><b><MessageSquare size={15}/> {reply.source}</b><p className="pre">{reply.text}</p></div>}<small>Educational explanations can contain errors. Real investments involve risk.</small></section></>}
-type AdminData={queue:{id:string;body:string}[];usage:{day:string;provider:string;reserved:number}[];settings:{key:string;value:string}[]};
-function Admin(){const {s,cmd}=useGame(),[a,A]=useState<AdminData|null>(null),[xp,X]=useState('40');const run=async(action:string,key='',value='')=>{const r=await cmd<AdminData>('admin',{action,key,value});if(r)A(r.result)};return <><PageHead eyebrow="ADMINISTRATION" title="Content desk" sub="Review generated materials and control external generation."/>{s.admin?<section className="panel feature form"><button className="secondary" onClick={()=>run('list')}>Load review queue</button>{a&&<><small>{a.queue.length} pending drafts</small>{a.queue.map(d=><article key={d.id}><pre>{JSON.stringify(JSON.parse(d.body),null,2)}</pre><button onClick={()=>run('approve',d.id)}>Approve</button><button onClick={()=>run('reject',d.id)}>Reject</button></article>)}<label>Lesson reward<input type="number" value={xp} onChange={e=>X(e.target.value)}/></label><button onClick={()=>run('xp','',xp)}>Save XP reward</button><button onClick={()=>run('provider','','true')}>Pause AI generation</button><button onClick={()=>run('provider','','false')}>Resume configured provider</button><pre>{JSON.stringify(a.usage,null,2)}</pre></>}</section>:<p>Administrator access required.</p>}</>}
-function Notices(){const {s}=useGame(),[status,S]=useState(()=>typeof Notification!=='undefined'?Notification.permission:'');return <><PageHead eyebrow="WORKSPACE" title="Notifications" sub="Your learning reminders and scheduled updates."/><section className="panel feature">{s.notices.length?s.notices.map((n,i)=><p key={i}>{n.day} · {n.body}</p>):<p className="empty">Your notification inbox is clear.</p>}{status&&<button className="secondary" onClick={async()=>{const p=await Notification.requestPermission();S(p);if(p==='granted'&&s.notices[0])new Notification('MarketQuest',{body:s.notices[0].body})}}>Browser notifications · {status}</button>}</section></>}
-export default function More({view,toggleTheme,theme}:{view:View;toggleTheme:()=>void;theme:string}){switch(view){case 'profile':return <Profile theme={theme} toggle={toggleTheme}/>;case 'quests':return <Quests/>;case 'friends':return <Friends/>;case 'lab':return <Lab/>;case 'mentor':return <Mentor/>;case 'admin':return <Admin/>;case 'notices':return <Notices/>;default:return <><PageHead eyebrow="MARKETQUEST" title="Terms & privacy" sub="Draft for review before public deployment."/><section className="panel feature prose"><h2>Educational use</h2><p>All trading funds and prices are fictional. Simulated performance does not predict real returns. Lessons offer general education. They do not provide personalized investment advice. AI output may contain errors.</p><h2>Data and choices</h2><p>The local demo stores a random session identifier in an HTTP-only cookie. The server stores your nickname, preferences, learning attempts and virtual portfolio. Hosted authentication also uses an email address. Please keep real financial and identity details out of notes.</p><p>Learning profiles are private by default. Adults may opt into private leagues that share their nickname and weekly XP. Withdrawing consent leaves joined leagues and closes owned leagues. Delete your records in Profile & settings.</p><h2>External services</h2><p>Configured generation sends curriculum material to the selected provider. Personal journal entries stay in your workspace. Reminders are optional. Contact and grievance procedures require a named operator before public launch.</p></section></>}}
-
+"use client";
+import { PageHead } from "./shared";
+import type { View } from "./navigation";
+import dynamic from "next/dynamic";
+const Lab = dynamic(() => import("./Lab"));
+const Quests = dynamic(() => import("./Quests"));
+const Friends = dynamic(() => import("./Friends"));
+const Mentor = dynamic(() => import("./Mentor"));
+const Notices = dynamic(() => import("./Notices"));
+const Profile = dynamic(() => import("./Profile"));
+const Admin = dynamic(() => import("./Admin"));
+export default function More({
+  view,
+  toggleTheme,
+  theme,
+}: {
+  view: View;
+  toggleTheme: () => void;
+  theme: string;
+}) {
+  switch (view) {
+    case "profile":
+      return <Profile theme={theme} toggle={toggleTheme} />;
+    case "quests":
+      return <Quests />;
+    case "friends":
+      return <Friends />;
+    case "lab":
+      return <Lab />;
+    case "mentor":
+      return <Mentor />;
+    case "admin":
+      return <Admin />;
+    case "notices":
+      return <Notices />;
+    default:
+      return (
+        <>
+          <PageHead
+            eyebrow="MARKETQUEST"
+            title="Terms & privacy"
+            sub="Draft for review before public deployment."
+          />
+          <section className="panel feature prose">
+            <h2>Educational use</h2>
+            <p>
+              All trading funds and prices are fictional. Simulated performance
+              does not predict real returns. Lessons offer general education.
+              They do not provide personalized investment advice. AI output may
+              contain errors.
+            </p>
+            <h2>Data and choices</h2>
+            <p>
+              The local demo stores a random session identifier in an HTTP-only
+              cookie. The server stores your nickname, preferences, learning
+              attempts and virtual portfolio. Hosted authentication also uses an
+              email address. Please keep real financial and identity details out
+              of notes.
+            </p>
+            <p>
+              Learning profiles are private by default. Adults may opt into
+              private leagues that share their nickname and weekly XP.
+              Withdrawing consent leaves joined leagues and closes owned
+              leagues. Delete your records in Profile & settings.
+            </p>
+            <h2>External services</h2>
+            <p>
+              Configured generation sends curriculum material to the selected
+              provider. Personal journal entries stay in your workspace.
+              Reminders are optional. Contact and grievance procedures require a
+              named operator before public launch.
+            </p>
+          </section>
+        </>
+      );
+  }
+}

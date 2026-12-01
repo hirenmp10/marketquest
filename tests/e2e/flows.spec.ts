@@ -1,28 +1,181 @@
-import {test,expect} from '@playwright/test';
-test('guest onboarding, learning, trading, lab, league and deletion',async({page})=>{
- await page.goto('/');await expect(page.getByRole('heading',{name:'Adventure dashboard.'})).toBeVisible();
- await page.getByRole('button',{name:'Open profile',exact:true}).click();await page.getByLabel('Display name').fill('Asha');
- await page.getByLabel('I am 18 or older').check();await page.getByLabel('Share my nickname').check();await page.getByRole('button',{name:'Save profile'}).click();await expect(page.getByText('Learning profile saved')).toBeVisible();
- await page.goto('/');await expect(page.getByRole('heading',{name:'Welcome back, Asha.'})).toBeVisible();
- await page.getByRole('button',{name:'Start learning'}).click();const d=page.getByRole('dialog');await expect(d).toBeVisible();
- // Work through the provided choices with feedback, as a learner can.
- for(let i=0;i<3;i++){await d.locator('.answers button').nth(i).click();await d.getByRole('button',{name:'Check answer'}).click();await expect(d.getByRole('status')).toBeVisible();if(await d.getByText('Lesson complete',{exact:false}).count())break}
- await expect(d.getByText('Lesson complete · +40 XP')).toBeVisible();await d.getByRole('button',{name:'Back to academy'}).click();
- await page.goto('/market');await page.getByRole('button',{name:'Review buy order'}).click();await page.getByRole('button',{name:'Confirm order'}).click();await expect(page.getByRole('cell',{name:'filled'})).toBeVisible();await page.getByRole('button',{name:'Sell',exact:true}).click();await page.getByRole('button',{name:'Review sell order'}).click();await page.getByRole('button',{name:'Confirm order'}).click();await expect(page.getByRole('cell',{name:'filled'})).toHaveCount(2);
- await page.getByRole('button',{name:'Buy',exact:true}).click();await page.getByLabel('Shares',{exact:true}).fill('100000');await page.getByRole('button',{name:'Review buy order'}).click();await page.getByRole('button',{name:'Confirm order'}).click();await expect(page.getByText('Insufficient available virtual cash').first()).toBeAttached();await page.getByRole('button',{name:'Close dialog'}).click();
- await page.goto('/portfolio');await expect(page.getByText(/Your wallet is all virtual cash/)).toBeVisible();
- await page.goto('/lab');await page.getByRole('button',{name:'Compound interest'}).click();await expect(page.locator('.calc-answer')).toContainText('11,910.16');await page.getByRole('button',{name:'Save scenario'}).click();await expect(page.getByText('Scenario saved')).toBeVisible();
- await page.goto('/friends');await page.getByLabel('League name').fill('Student explorers');await page.getByRole('button',{name:'Create league',exact:true}).click();await expect(page.getByRole('heading',{name:'Student explorers'})).toBeVisible();await expect(page.locator('.quickrow')).toContainText('40 XP');
- await page.goto('/profile');await page.getByRole('button',{name:'Delete account',exact:true}).click();await page.getByLabel('Deletion confirmation').fill('DELETE');await page.getByRole('button',{name:'Permanently delete'}).click();await expect(page.getByLabel('Display name')).toHaveValue('Explorer');
+import { test, expect } from "@playwright/test";
+test("guest onboarding, learning, trading, lab, league and deletion", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Adventure dashboard." }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Open profile", exact: true }).click();
+  await page.getByLabel("Display name").fill("Asha");
+  await page.getByLabel("I am 18 or older").check();
+  await page.getByLabel("Share my nickname").check();
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByText("Learning profile saved")).toBeVisible();
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Welcome back, Asha." }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Start learning" }).click();
+  const d = page.getByRole("dialog");
+  await expect(d).toBeVisible();
+  // Work through the provided choices with feedback, as a learner can.
+  for (let i = 0; i < 3; i++) {
+    await d.locator(".answers button").nth(i).click();
+    await d.getByRole("button", { name: "Check answer" }).click();
+    await expect(d.getByRole("status")).toBeVisible();
+    if (await d.getByText("Lesson complete", { exact: false }).count()) break;
+  }
+  await expect(d.getByText("Lesson complete · +40 XP")).toBeVisible();
+  await d.getByRole("button", { name: "Back to academy" }).click();
+  await page.goto("/market");
+  await page.getByRole("button", { name: "Review buy order" }).click();
+  await page.getByRole("button", { name: "Confirm order" }).click();
+  await expect(page.getByRole("cell", { name: "filled" })).toBeVisible();
+  await page.getByRole("button", { name: "Sell", exact: true }).click();
+  await page.getByRole("button", { name: "Review sell order" }).click();
+  await page.getByRole("button", { name: "Confirm order" }).click();
+  await expect(page.getByRole("cell", { name: "filled" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Buy", exact: true }).click();
+  await page.getByLabel("Shares", { exact: true }).fill("100000");
+  await page.getByRole("button", { name: "Review buy order" }).click();
+  await page.getByRole("button", { name: "Confirm order" }).click();
+  await expect(
+    page.getByText("Insufficient available virtual cash").first(),
+  ).toBeAttached();
+  await page.getByRole("button", { name: "Close dialog" }).click();
+  await page.goto("/portfolio");
+  await expect(page.getByText(/Your wallet is all virtual cash/)).toBeVisible();
+  await page.goto("/lab");
+  await page.getByRole("button", { name: "Compound interest" }).click();
+  await expect(page.locator(".calc-answer")).toContainText("11,910.16");
+  await page.getByRole("button", { name: "Save scenario" }).click();
+  await expect(page.getByText("Scenario saved")).toBeVisible();
+  await page.goto("/friends");
+  await page.getByLabel("League name").fill("Student explorers");
+  await page
+    .getByRole("button", { name: "Create league", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Student explorers" }),
+  ).toBeVisible();
+  await expect(page.locator(".quickrow")).toContainText("40 XP");
+  await page.goto("/profile");
+  await page
+    .getByRole("button", { name: "Delete account", exact: true })
+    .click();
+  await page.getByLabel("Deletion confirmation").fill("DELETE");
+  await page.getByRole("button", { name: "Permanently delete" }).click();
+  await expect(page.getByLabel("Display name")).toHaveValue("Explorer");
 });
-for(const width of [390,768,1440])test('navigation and layout at '+width,async({page},info)=>{
- await page.setViewportSize({width,height:900});await page.goto('/');await expect(page.getByRole('button',{name:'Start learning'})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:info.outputPath('home-'+width+'.png')});
- if(width===390){await page.getByRole('navigation',{name:'Mobile navigation'}).getByRole('link',{name:'Market'}).click();await expect(page.getByRole('heading',{name:'Market simulator',exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)}
-});
-test('scheduled reminders are authenticated and idempotent',async({request})=>{
- const api=(op:string,data?:unknown)=>request.post('/api/game',{data:{op,data}});
- expect((await api('state')).ok()).toBe(true);await api('profile',{name:'Test learner',adult:false,share:false,minutes:'20',remind:true,reminder:'00:00',topics:'',goal:'Save',avatar:'Leaf',assessment:'skip',level:'Beginner'});
- expect((await request.get('/api/reminders')).status()).toBe(401);const opts={headers:{authorization:'Bearer local-test-scheduler'}};expect((await request.get('/api/reminders',opts)).ok()).toBe(true);expect((await (await request.get('/api/reminders',opts)).json()).created).toBe(0);
- expect((await request.post('/api/game',{headers:{origin:'https://unrelated.example'},data:{op:'state'}})).status()).toBe(403);
+for (const width of [390, 768, 1440])
+  test("navigation and layout at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(
+      page.getByRole("button", { name: "Start learning" }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: info.outputPath("home-" + width + ".png") });
+    if (width === 390) {
+      await page
+        .getByRole("navigation", { name: "Mobile navigation" })
+        .getByRole("link", { name: "Market" })
+        .click();
+      await expect(
+        page.getByRole("heading", { name: "Market simulator", exact: true }),
+      ).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+    }
+  });
+test("scheduled reminders are authenticated and idempotent", async ({
+  request,
+}) => {
+  const api = (op: string, data?: unknown) =>
+    request.post("/api/game", { data: { op, data } });
+  expect((await api("state")).ok()).toBe(true);
+  await api("profile", {
+    name: "Test learner",
+    adult: false,
+    share: false,
+    minutes: "20",
+    remind: true,
+    reminder: "00:00",
+    topics: "",
+    goal: "Save",
+    avatar: "Leaf",
+    assessment: "skip",
+    level: "Beginner",
+  });
+  expect((await request.get("/api/reminders")).status()).toBe(401);
+  const opts = { headers: { authorization: "Bearer local-test-scheduler" } };
+  expect((await request.get("/api/reminders", opts)).ok()).toBe(true);
+  expect(
+    (await (await request.get("/api/reminders", opts)).json()).created,
+  ).toBe(0);
+  expect(
+    (
+      await request.post("/api/game", {
+        headers: { origin: "https://unrelated.example" },
+        data: { op: "state" },
+      })
+    ).status(),
+  ).toBe(403);
 });
 
+test("reserves and cancels a limit order, saves a hypothetical expense and reads a mentor explanation", async ({
+  page,
+}) => {
+  await page.goto("/market");
+  await page.getByLabel("Order type").selectOption("limit");
+  await page.getByLabel("Limit price").fill("1");
+  await page.getByRole("button", { name: "Review buy order" }).click();
+  await page.getByRole("button", { name: "Confirm order" }).click();
+  const pending = page.getByRole("row").filter({ hasText: "pending" });
+  await expect(pending).toBeVisible();
+  await pending.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("cell", { name: "cancelled" })).toBeVisible();
+  await page.goto("/lab");
+  await page.getByLabel("Fictional expense").fill("123.45");
+  await page.getByRole("button", { name: "Record expense" }).click();
+  await expect(page.getByText(/This month’s total is ₹123.45/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/This month’s total is ₹123.45/)).toBeVisible();
+  await page.goto("/mentor");
+  await page.getByLabel("Your question").fill("What is compound interest?");
+  await page.getByRole("button", { name: "Ask mentor" }).click();
+  await expect(page.locator(".callout")).toContainText("interest");
+});
+test("secondary workflows fit a phone and expose text headings", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  for (const [route, title] of [
+    ["learn", "Learning atlas"],
+    ["portfolio", "Virtual portfolio"],
+    ["lab", "Finance lab"],
+    ["quests", "Your quests"],
+    ["friends", "Friends league"],
+    ["mentor", "Finance mentor"],
+    ["profile", "Set up your adventure"],
+    ["legal", "Terms & privacy"],
+  ]) {
+    await page.goto("/" + route);
+    await expect(
+      page.getByRole("heading", { name: title, exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+});

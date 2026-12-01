@@ -1,33 +1,89 @@
-import {createHash,randomBytes,randomUUID} from 'node:crypto';
-import {createClient} from '@supabase/supabase-js';
-import {DomainError,mode,type Tx} from './db';
-import type {NextRequest} from 'next/server';
-export const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
-export async function hostedId(req:NextRequest){
- if(mode()==='local'){
- const host=new URL('http://'+req.headers.get('host')).hostname;
- if(process.env.NODE_ENV==='production'&&!['localhost','127.0.0.1','[::1]'].includes(host))throw new DomainError('Local demo is available only on loopback',403);
- return null}
- const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;if(!url||!key)throw new DomainError('Hosted authentication needs Supabase configuration',503);
- const token=req.headers.get('authorization')?.match(/^Bearer (.+)$/)?.[1];
- if(!token)throw new DomainError('Sign in to continue',401);
- const {data,error}=await createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}}).auth.getUser(token);
- if(error||!data.user)throw new DomainError('Your session expired. Sign in again.',401);return data.user.id;
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { DomainError, mode, type Tx } from "./db";
+import type { NextRequest } from "next/server";
+export const digest = (s: string) =>
+  createHash("sha256").update(s).digest("hex");
+export async function hostedId(req: NextRequest) {
+  if (mode() === "local") {
+    const host = new URL("http://" + req.headers.get("host")).hostname;
+    if (
+      process.env.NODE_ENV === "production" &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(host)
+    )
+      throw new DomainError("Local demo is available only on loopback", 403);
+    return null;
+  }
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL,
+    key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key)
+    throw new DomainError(
+      "Hosted authentication needs Supabase configuration",
+      503,
+    );
+  const token = req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
+  if (!token) throw new DomainError("Sign in to continue", 401);
+  const { data, error } = await createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  }).auth.getUser(token);
+  if (error || !data.user)
+    throw new DomainError("Your session expired. Sign in again.", 401);
+  return data.user.id;
 }
-export async function identify(tx:Tx,verified:string|null,cookie?:string,create=false){
- let id=verified,token:string|undefined;
- if(!id && cookie){const [s]=await tx.rows<{owner:string}>('SELECT owner FROM sessions WHERE digest=? AND expires>?',[digest(cookie),Date.now()]);id=s?.owner}
- if(!id && !create)throw new DomainError('Open the dashboard to start a session',401);
- if(!id){id=randomUUID();token=randomBytes(32).toString('hex')}
- await tx.run("INSERT INTO profiles(id,created) VALUES(?,?) ON CONFLICT DO NOTHING",[id,new Date().toISOString()]);
- await tx.run('INSERT INTO wallets(owner,cash) VALUES(?,10000000) ON CONFLICT DO NOTHING',[id]);
- if(token)await tx.run('INSERT INTO sessions VALUES(?,?,?)',[digest(token),id,Date.now()+30*86400000]);
- return {id,token};
+export async function identify(
+  tx: Tx,
+  verified: string | null,
+  cookie?: string,
+  create = false,
+) {
+  let id = verified,
+    token: string | undefined;
+  if (!id && cookie) {
+    const [s] = await tx.rows<{ owner: string }>(
+      "SELECT owner FROM sessions WHERE digest=? AND expires>?",
+      [digest(cookie), Date.now()],
+    );
+    id = s?.owner;
+  }
+  if (!id && !create)
+    throw new DomainError("Open the dashboard to start a session", 401);
+  if (!id) {
+    id = randomUUID();
+    token = randomBytes(32).toString("hex");
+  }
+  await tx.run(
+    "INSERT INTO profiles(id,created) VALUES(?,?) ON CONFLICT DO NOTHING",
+    [id, new Date().toISOString()],
+  );
+  await tx.run(
+    "INSERT INTO wallets(owner,cash) VALUES(?,10000000) ON CONFLICT DO NOTHING",
+    [id],
+  );
+  if (token)
+    await tx.run("INSERT INTO sessions VALUES(?,?,?)", [
+      digest(token),
+      id,
+      Date.now() + 30 * 86400000,
+    ]);
+  return { id, token };
 }
-export async function rate(tx:Tx,key:string,max:number,windowMs=60000){const slot=Math.floor(Date.now()/windowMs);
- const [r]=await tx.rows<{slot:number;count:number}>('SELECT * FROM rate_limits WHERE key=?',[key]);const count=Number(r?.slot)===slot?r.count+1:1;
- if(count>max)throw new DomainError('Please wait before trying again.',429);
- await tx.run('INSERT INTO rate_limits VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET slot=excluded.slot,count=excluded.count',[key,slot,count]);
+export async function rate(tx: Tx, key: string, max: number, windowMs = 60000) {
+  const slot = Math.floor(Date.now() / windowMs);
+  const [r] = await tx.rows<{ slot: number; count: number }>(
+    "SELECT * FROM rate_limits WHERE key=?",
+    [key],
+  );
+  const count = Number(r?.slot) === slot ? r.count + 1 : 1;
+  if (count > max)
+    throw new DomainError("Please wait before trying again.", 429);
+  await tx.run(
+    "INSERT INTO rate_limits VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET slot=excluded.slot,count=excluded.count",
+    [key, slot, count],
+  );
 }
-export function isAdmin(id:string){return mode()==='hosted' && (process.env.ADMIN_USER_IDS||'').split(',').includes(id)}
-
+export function isAdmin(id: string) {
+  return (
+    mode() === "hosted" &&
+    (process.env.ADMIN_USER_IDS || "").split(",").includes(id)
+  );
+}

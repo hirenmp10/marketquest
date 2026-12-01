@@ -1,0 +1,130 @@
+"use client";
+import {
+  Flag,
+  BookOpen,
+  RotateCcw,
+  FlaskConical,
+  Target,
+  Check,
+  ArrowRight,
+  Trophy,
+} from "lucide-react";
+import { useGame, PageHead, Chip } from "./shared";
+import { objectives, worlds } from "@/lib/curriculum";
+export default function Quests() {
+  const { s, go } = useGame(),
+    next = objectives.find((o) => o.id === s.next)!,
+    due = s.mastery
+      .filter((m) => m.review <= s.today)
+      .sort((a, b) => a.score - b.score || a.review.localeCompare(b.review));
+  const items = [
+    {
+      name: next.title,
+      sub: "Complete your next academy lesson.",
+      done: s.todayLessons > 0,
+      icon: BookOpen,
+      target: "learn",
+    },
+    {
+      name: "Review a concept",
+      sub: due.length
+        ? due.length + " concepts are ready for revision."
+        : "Revisit your learning atlas for practice.",
+      done: s.activities.includes("revision"),
+      icon: RotateCcw,
+      target: "learn",
+    },
+    {
+      name: s.studyPlan.lab,
+      sub: "Save a financial calculation for your learning goal.",
+      done: s.activities.includes("lab"),
+      icon: FlaskConical,
+      target: "lab",
+    },
+    {
+      name: "Observe " + s.studyPlan.company,
+      sub: "Choose a company for your watchlist.",
+      done: s.activities.includes("observation"),
+      icon: Target,
+      target: "market",
+    },
+  ] as const;
+  return (
+    <>
+      <PageHead
+        eyebrow="QUEST LOG"
+        title="Your quests"
+        sub={
+          s.studyPlan.track +
+          " · " +
+          s.studyPlan.minutes +
+          "-minute daily target. Work through today’s activities at your pace."
+        }
+      />
+      <div className="dashboard-grid">
+        <section className="panel feature">
+          <h2>Daily objectives</h2>
+          {items.map((q, i) => (
+            <button
+              className="quickrow"
+              key={q.name}
+              onClick={() => {
+                if (i === 0 || i === 1)
+                  sessionStorage.setItem(
+                    "mq-open-objective",
+                    i === 0
+                      ? s.next
+                      : due[0]?.objective || s.completed[0] || s.next,
+                  );
+                if (i === 2) sessionStorage.setItem("mq-lab", s.studyPlan.lab);
+                if (i === 3)
+                  sessionStorage.setItem("mq-symbol", s.studyPlan.company);
+                go(q.target);
+              }}
+            >
+              <q.icon />
+              <span className="grow">
+                <b>{q.name}</b>
+                <small>{q.sub}</small>
+              </span>
+              {q.done ? <Check size={17} /> : <ArrowRight size={16} />}
+            </button>
+          ))}
+        </section>
+        <div>
+          <section className="panel feature">
+            <div className="cardhead">
+              <Flag size={18} />
+              <h2>Weekly challenge</h2>
+            </div>
+            <p>Complete three learning objectives over seven days.</p>
+            <progress max={3} value={Math.min(3, s.weeklyLessons)} />
+            <small>{Math.min(3, s.weeklyLessons)} / 3 lessons</small>
+          </section>
+          <section className="panel feature">
+            <h2>
+              <Trophy size={18} /> Achievements
+            </h2>
+            <p>
+              {s.badges.length}/12 mastery badges ·{" "}
+              {s.accuracy.n
+                ? Math.round((100 * s.accuracy.correct) / s.accuracy.n) +
+                  "% quiz accuracy"
+                : "Take a quiz to measure accuracy"}
+            </p>
+            <p>
+              {s.completed.length
+                ? "First Financial Step · earned"
+                : "Complete a lesson to earn First Financial Step."}
+            </p>
+            {worlds
+              .filter((w) => s.badges.includes(w.id))
+              .map((w) => (
+                <Chip key={w.id}>{w.name} graduate</Chip>
+              ))}
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
