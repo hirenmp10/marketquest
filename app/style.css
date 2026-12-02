@@ -1648,3 +1648,17 @@ legend {
     visibility: visible;
   }
 }
+
+@media (max-width: 760px) {
+  .topbar {
+    padding-top: env(safe-area-inset-top);
+    min-height: calc(54px + env(safe-area-inset-top));
+  }
+  .bottomnav .navitem {
+    min-height: 44px;
+  }
+  main {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+}

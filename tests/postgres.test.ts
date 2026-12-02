@@ -19,6 +19,8 @@ it("runs the exchange and academy on PostgreSQL and enforces isolation and Auth 
       "002_rls.sql",
       "003_learning.sql",
       "004_hosted.sql",
+      "005_daily.sql",
+      "006_daily_rls.sql",
     ])
       await pg.exec(readFileSync("supabase/migrations/" + f, "utf8"));
     const a = "db95e347-1ef6-498c-8ac3-97babfe8a400",

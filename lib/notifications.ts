@@ -1,3 +1,6 @@
+import { settle } from "./trading";
+import { ensureDaily, prepareDaily } from "./daily";
+import { configuredProvider } from "./ai";
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { dayIST, objectives } from "./curriculum";
@@ -92,7 +95,12 @@ export async function buildReminders(tx: Tx, date: Date) {
   const all = await tx.rows<{ id: string; adult: number; preferences: string }>(
     "SELECT id,adult,preferences FROM profiles WHERE onboarded=1",
   );
+  for (const { owner } of await tx.rows<{ owner: string }>(
+    "SELECT DISTINCT owner FROM orders WHERE status='pending'",
+  ))
+    await settle(tx, owner, Math.floor(date.getTime() / 60000));
   let created = 0;
+  const candidates: { owner: string; day: string; attempted: string }[] = [];
   const deliveries: {
     owner: string;
     body: string;
@@ -102,6 +110,19 @@ export async function buildReminders(tx: Tx, date: Date) {
   for (const p of all) {
     const prefs: Preferences = JSON.parse(p.preferences),
       { due, day } = reminderWindow(prefs, date);
+    const session = await ensureDaily(tx, p.id, day, prefs);
+    if (
+      configuredProvider() &&
+      !session.opened &&
+      !session.result &&
+      JSON.parse(session.plan).source === "Offline curriculum studio"
+    ) {
+      const [job] = await tx.rows<{ finished: string }>(
+        "SELECT finished FROM scheduled_jobs WHERE key=?",
+        ["daily/" + p.id + "/" + day],
+      );
+      candidates.push({ owner: p.id, day, attempted: job?.finished || "" });
+    }
     if (!due) continue;
     const [already] = await tx.rows(
       "SELECT day FROM notices WHERE owner=? AND kind=? AND day=?",
@@ -161,14 +182,34 @@ export async function buildReminders(tx: Tx, date: Date) {
     "INSERT INTO scheduled_jobs VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET processed=scheduled_jobs.processed+excluded.processed,finished=excluded.finished",
     ["reminders/" + dayIST(date), date.toISOString(), created],
   );
-  return { created, deliveries };
+  return {
+    created,
+    deliveries,
+    candidate: candidates.sort((a, b) =>
+      a.attempted.localeCompare(b.attempted),
+    )[0],
+  };
 }
 export async function runSchedule(date: Date, provider = emailProvider()) {
-  const { created, deliveries } = await transaction((tx) =>
+  const { created, deliveries, candidate } = await transaction((tx) =>
     buildReminders(tx, date),
   );
   let delivered = 0,
     failed = 0;
+  if (candidate) {
+    const key = "daily/" + candidate.owner + "/" + candidate.day;
+    try {
+      await prepareDaily(candidate.owner, date, false);
+      await transaction((tx) =>
+        tx.run(
+          "INSERT INTO scheduled_jobs VALUES(?,?,1) ON CONFLICT(key) DO UPDATE SET finished=excluded.finished,processed=scheduled_jobs.processed+1",
+          [key, date.toISOString()],
+        ),
+      );
+    } catch {
+      failed++;
+    }
+  }
   if (provider)
     for (const d of deliveries) {
       try {

@@ -13,7 +13,7 @@ export default function Mentor() {
       <PageHead
         eyebrow="STUDY COMPANION"
         title="Finance mentor"
-        sub="Explore financial concepts with a reference tutor. A configured AI provider can select study material from your question."
+        sub="Explore financial concepts with a reference tutor. A configured AI tutor explains your question using approved curriculum references."
       />
       <section className="panel feature form">
         <Chip>{reply?.source ?? "Reference-guided learning"}</Chip>
@@ -47,7 +47,8 @@ export default function Mentor() {
             checked={ctx}
             onChange={(e) => setCtx(e.target.checked)}
           />
-          Use my learning and virtual portfolio context for this answer
+          Include my learning and simulated portfolio summary in this answer
+          and, when enabled, send that summary to the AI tutor
         </label>
         <button
           className="primary"

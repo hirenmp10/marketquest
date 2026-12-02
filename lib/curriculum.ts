@@ -114,3 +114,18 @@ export function streakOf(days: string[], today = dayIST()) {
     count++;
   return count;
 }
+
+export const explorerAvatars = [
+  "Compass",
+  "Mountain",
+  "Leaf",
+  "Gem",
+  "Trophy",
+] as const;
+export const avatarXp: Record<(typeof explorerAvatars)[number], number> = {
+  Compass: 0,
+  Mountain: 0,
+  Leaf: 0,
+  Gem: 80,
+  Trophy: 200,
+};

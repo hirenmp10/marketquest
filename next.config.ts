@@ -1,17 +1,22 @@
 import type { NextConfig } from "next";
 const preview = process.env.APP_MODE === "preview";
 const assetPath = "/marketquest-assets";
+const authUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const authOrigin = authUrl ? new URL(authUrl) : null;
+if (authOrigin && authOrigin.protocol !== "https:")
+  throw Error("Supabase Auth requires an HTTPS URL");
+const authConnections = authOrigin
+  ? authOrigin.origin + " wss://" + authOrigin.host
+  : "https://*.supabase.co wss://*.supabase.co";
 const config: NextConfig = {
   assetPrefix: preview ? assetPath : undefined,
   async rewrites() {
-    return preview
-      ? [
-          {
-            source: assetPath + "/_next/static/:asset*",
-            destination: "/_next/static/:asset*",
-          },
-        ]
-      : [];
+    return [
+      {
+        source: assetPath + "/_next/static/:asset*",
+        destination: "/_next/static/:asset*",
+      },
+    ];
   },
   poweredByHeader: false,
   devIndicators: false,
@@ -32,7 +37,8 @@ const config: NextConfig = {
             value:
               "default-src 'self'; script-src 'self' 'unsafe-inline'" +
               (process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "") +
-              "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co" +
+              "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' " +
+              authConnections +
               (process.env.NODE_ENV === "development" ? " ws:" : "") +
               "; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
           },

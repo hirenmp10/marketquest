@@ -10,6 +10,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { useGame, PageHead, Chip } from "./shared";
+import DailySession from "./DailySession";
 import { objectives, worlds } from "@/lib/curriculum";
 export default function Quests() {
   const { s, go } = useGame(),
@@ -61,6 +62,7 @@ export default function Quests() {
           "-minute daily target. Work through today’s activities at your pace."
         }
       />
+      <DailySession />
       <div className="dashboard-grid">
         <section className="panel feature">
           <h2>Daily objectives</h2>
@@ -106,7 +108,8 @@ export default function Quests() {
               <Trophy size={18} /> Achievements
             </h2>
             <p>
-              {s.badges.length}/12 mastery badges ·{" "}
+              Explorer level {Math.floor(s.xp / 200) + 1} · {s.xp % 200}/200 XP
+              to the next level · {s.badges.length}/12 mastery badges ·{" "}
               {s.accuracy.n
                 ? Math.round((100 * s.accuracy.correct) / s.accuracy.n) +
                   "% quiz accuracy"

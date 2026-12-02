@@ -1,4 +1,4 @@
-const cacheName = "marketquest-public-guide-v1";
+const cacheName = "marketquest-public-guide-v2";
 const assets = [
   "/offline.html",
   "/manifest.webmanifest",
@@ -9,7 +9,9 @@ self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
       .open(cacheName)
-      .then((c) => c.addAll(assets))
+      .then((c) =>
+        c.addAll(assets.map((url) => new Request(url, { cache: "reload" }))),
+      )
       .then(() => self.skipWaiting()),
   );
 });

@@ -1,5 +1,19 @@
 # MarketQuest release checkpoint
 
+## Phase 2 release candidate · 2 December 2026
+
+Based on `9c17024`. The permanent deployment targets a Vercel Node 24 application with Supabase Auth, PostgreSQL and Cron. The [deployment and activation guide](PHASE_2.md) includes account mapping, migrations, mobile installation, provider activation, cost assumptions and a live-site smoke test.
+
+| Check | Observed result |
+| --- | --- |
+| Production build and regression suite | ESLint, TypeScript, production build, 41 Vitest tests and 15 Playwright tests passed in the cloud workspace. Browser coverage includes daily practice, persisted grading, reopened results, wallet and portfolio, offline guide, preview compatibility, and mobile layouts. |
+| Database preservation | An online SQLite backup passed the integrity check. Against a separate TLS PostgreSQL 19 instance, six mapped fixture Auth identities received their original wallets. Verified cash and realized values per owner and counts for 12 identity, ledger, learning and social tables. A repeat import stopped before writing. The original SQLite file remains in its workspace. |
+| Hosted account path | Two persistent Chromium profiles, one phone-sized, independently signed in through the Supabase SDK against a synthetic Auth endpoint. The hosted Next.js server verified each token and retrieved the same PostgreSQL account, saved name, balance and XP. |
+| PWA | Chromium reported zero installability errors for the production app on a controlled HTTPS origin. The manifest, original icons, four iPhone startup image declarations, public offline guide and responsive navigation were exercised. iPhone-layout tests used Chromium emulation. The workspace proxy blocked the WebKit binary download. |
+| Android package | Built a custom-tab debug APK for Android 7+ using platform 35 and Build Tools 35.0.1. Android tools verified the launcher manifest and v2/v3 signatures. APK SHA-256 is `671a75cedb1f1b9e3660ba4260c7b6ea05d31d2f2d991e253a0f50b90c6ce1cb`. Physical-device installation and store release were not performed. |
+| Learning automation | Tested opt-out reminders with daily preparation, on-demand recovery, replay-safe grading and XP, learner isolation, numerical answer calculation, simulated event cycles, licensed feed validation, provider fixtures and budgets. Session and tutor data use account-scoped storage. |
+| External services | Production domain, hosted confirmation email, remote Cron execution, real AI outputs and authorized market feeds require operator provisioning. Live AI, licensed data, external email and purchases were disabled throughout verification. |
+
 ## Owner-only HTTPS preview on 2 December 2026
 
 The preview release builds on commit `772353a`. It serves the existing SQLite game through an authenticated preview mode. A new browser enters the owner's key to create its own session. The server requires the configured HTTPS Origin and checks the backend Host independently of forwarding headers.

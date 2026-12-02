@@ -1,9 +1,14 @@
 "use client";
 import { useState } from "react";
 import { useGame } from "./shared";
+import type { observations } from "@/lib/observations";
 import type { Headline } from "@/lib/news";
 export default function News() {
   const { cmd, busy } = useGame(),
+    [observed, setObserved] = useState<Awaited<
+      ReturnType<typeof observations>
+    > | null>(null),
+    [notes, setNotes] = useState<Record<string, string>>({}),
     [feed, setFeed] = useState<{ items: Headline[]; status: string } | null>(
       null,
     );
@@ -48,13 +53,68 @@ export default function News() {
               <small>
                 {h.source} · {new Date(h.published).toLocaleString("en-IN")}
               </small>
-              <p>{h.context}</p>
+              <p>{notes[h.url] || h.context}</p>
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  const r = await cmd<{ source: string; text: string }>(
+                    "newsExplanation",
+                    h.url,
+                  );
+                  if (r)
+                    setNotes({
+                      ...notes,
+                      [h.url]: r.result.source + " · " + r.result.text,
+                    });
+                }}
+              >
+                Explain this headline
+              </button>
             </article>
           ))}
         </>
       ) : (
         <p>Explore authorized headlines and their economic context.</p>
       )}
+      <details>
+        <summary>Economic and licensed market observations</summary>
+        <p>
+          Published reference data is separate from your simulated exchange.
+        </p>
+        {(["economic", "quote"] as const).map((kind) => (
+          <button
+            key={kind}
+            disabled={busy}
+            onClick={async () => {
+              const r = await cmd<NonNullable<typeof observed>>(
+                "observations",
+                kind,
+              );
+              if (r) setObserved(r.result);
+            }}
+          >
+            {kind === "economic" ? "Economic series" : "Licensed quotes"}
+          </button>
+        ))}
+        {observed && (
+          <div role="status">
+            {observed.status === "disabled" ? (
+              "This provider is disabled."
+            ) : observed.status === "unavailable" ? (
+              "The configured source is unavailable."
+            ) : (
+              <>
+                <small>{observed.source}</small>
+                {observed.items.map((item) => (
+                  <p key={item.label + item.asOf}>
+                    {item.label} · {item.value} {item.unit} · {item.asOf}
+                  </p>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+      </details>
     </section>
   );
 }

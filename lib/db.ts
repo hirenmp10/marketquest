@@ -33,7 +33,7 @@ function local() {
   db.exec(
     "PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000",
   );
-  for (const name of ["001_core.sql", "003_learning.sql"])
+  for (const name of ["001_core.sql", "003_learning.sql", "005_daily.sql"])
     db.exec(
       readFileSync(join(process.cwd(), "supabase/migrations", name), "utf8"),
     );

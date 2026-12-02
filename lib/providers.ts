@@ -43,16 +43,14 @@ export function historicalReplay(
 }
 export interface LicensedQuoteProvider {
   rights: DataRights;
-  getQuote(
-    symbol: string,
-  ): Promise<{
+  getQuote(symbol: string): Promise<{
     pricePaise: number;
     asOf: string;
     provider: string;
     delayMinutes: number;
   }>;
 }
-export function marketEvent(t: number) {
+export function marketEvent(t: number, duration = 180) {
   const events = [
     [
       "Expansion",
@@ -71,5 +69,23 @@ export function marketEvent(t: number) {
       "A fictional transport corridor reopens. Consider why a lower delivery cost might change a business forecast.",
     ],
   ];
-  return events[Math.floor(t / 180) % events.length];
+  return events[
+    ((Math.floor(t / duration) % events.length) + events.length) % events.length
+  ];
+}
+
+export function fictionalEarnings(
+  company: Company,
+  tick: number,
+  period: number,
+) {
+  const cycle = Math.floor(tick / period);
+  const base = company.base * 100000;
+  const revenue = Math.round(
+    base * (1 + 0.12 * Math.sin(cycle * 0.31 + company.base)),
+  );
+  const costs = Math.round(
+    revenue * (0.75 + 0.08 * Math.cos(cycle * 0.21 + company.base)),
+  );
+  return { revenue, costs, profit: revenue - costs };
 }

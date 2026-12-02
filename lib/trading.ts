@@ -31,7 +31,15 @@ export type Order = {
 export type Holding = { symbol: string; qty: number; basis: number };
 type Wallet = { cash: number; realized: number };
 const ruleSchema = z.object({
-  version: z.union([z.literal(1), z.literal(2)]).default(1),
+  eventMinutes: z.coerce
+    .number()
+    .int()
+    .refine(
+      (n) => [30, 60, 90, 120, 180, 360].includes(n),
+      "Unsupported event interval",
+    )
+    .default(180),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(1),
   seed: z.coerce.number().int().min(0).max(1000000),
   fee: z.coerce.number().int().min(0).max(200),
   slippage: z.coerce.number().int().min(0).max(200),
@@ -43,7 +51,8 @@ export async function marketRules(tx: Tx) {
   if (saved) return ruleSchema.parse(JSON.parse(saved.value));
   const [existingFills] = await tx.rows("SELECT id FROM orders LIMIT 1");
   const rules = ruleSchema.parse({
-    version: existingFills ? 1 : 2,
+    version: existingFills ? 1 : 3,
+    eventMinutes: process.env.MARKET_EVENT_MINUTES || 180,
     seed: process.env.MARKET_SEED || 73,
     fee: process.env.MARKET_FEE_BPS || 10,
     slippage: process.env.MARKET_SLIPPAGE_BPS || 5,
@@ -57,7 +66,10 @@ type Rules = z.infer<typeof ruleSchema>;
 export const fee = (gross: number, bps = 10) =>
   Math.ceil((gross * bps) / 10000);
 function execution(c: Company, t: number, side: string, rules: Rules) {
-  const price = synthetic(rules.seed, rules.version).quote(c, t).close;
+  const price = synthetic(rules.seed, rules.version, rules.eventMinutes).quote(
+    c,
+    t,
+  ).close;
   return Math.round(
     price * (1 + ((side === "buy" ? 1 : -1) * rules.slippage) / 10000),
   );
@@ -125,8 +137,8 @@ async function fill(
   );
 }
 export async function settle(tx: Tx, owner: string, t = tickNow()) {
-  const pending = await tx.rows<Order>(
-    "SELECT * FROM orders WHERE owner=? AND status='pending' ORDER BY tick,id",
+  const pending = await tx.rows<Order & { last_tick: number | null }>(
+    "SELECT o.*,c.last_tick FROM orders o LEFT JOIN order_checks c ON c.order_id=o.id WHERE o.owner=? AND o.status='pending' ORDER BY o.tick,o.id",
     [owner],
   );
   const rules = await marketRules(tx);
@@ -134,13 +146,20 @@ export async function settle(tx: Tx, owner: string, t = tickNow()) {
   for (const o of pending) {
     const c = companies.find((x) => x.symbol === o.symbol)!;
     // A full synthetic cycle covers every possible quote.
-    for (let i = o.tick; i <= Math.min(t, o.tick + 720); i++) {
+    const end = Math.min(t, o.tick + (rules.version >= 3 ? 10080 : 720));
+    const start = o.last_tick === null ? o.tick : o.last_tick + 1;
+    for (let i = start; i <= end; i++) {
       const price = execution(c, i, o.side, rules);
       if (o.side === "buy" ? price <= o.cap : price >= o.cap) {
         matches.push({ order: o, price, tick: i });
         break;
       }
     }
+    if (start <= end)
+      await tx.run(
+        "INSERT INTO order_checks VALUES(?,?) ON CONFLICT(order_id) DO UPDATE SET last_tick=excluded.last_tick",
+        [o.id, end],
+      );
   }
   // Orders can cross on different simulated minutes between two visits.
   matches.sort((a, b) => a.tick - b.tick);

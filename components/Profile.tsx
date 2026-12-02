@@ -1,4 +1,5 @@
 "use client";
+import { explorerAvatars, avatarXp } from "@/lib/curriculum";
 import { useState } from "react";
 import { Moon, Sun, Save, ShieldCheck } from "lucide-react";
 import { useGame, PageHead, Dialog, Chip } from "./shared";
@@ -134,8 +135,11 @@ export default function Profile({
           <label>
             Explorer avatar
             <select value={avatar} onChange={(e) => setAvatar(e.target.value)}>
-              {["Compass", "Mountain", "Leaf"].map((x) => (
-                <option key={x}>{x}</option>
+              {explorerAvatars.map((x) => (
+                <option key={x} value={x} disabled={s.xp < avatarXp[x]}>
+                  {x}
+                  {s.xp < avatarXp[x] ? " · " + avatarXp[x] + " XP" : ""}
+                </option>
               ))}
             </select>
           </label>

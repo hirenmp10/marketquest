@@ -28,6 +28,8 @@ import {
   Check,
   Leaf,
   Mountain,
+  Gem,
+  Trophy,
   Sparkles,
   ArrowUpRight,
 } from "lucide-react";
@@ -153,7 +155,9 @@ export default function Game({ initial }: { initial: View }) {
     window.addEventListener("offline", update);
     window.addEventListener("online", update);
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production")
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .catch(() => {});
     return () => {
       window.removeEventListener("popstate", pop);
       window.removeEventListener("online", update);
@@ -207,12 +211,11 @@ export default function Game({ initial }: { initial: View }) {
       /* Theme still applies in this tab. */
     }
   };
-  const Avatar =
-    s?.profile.preferences.avatar === "Leaf"
-      ? Leaf
-      : s?.profile.preferences.avatar === "Mountain"
-        ? Mountain
-        : Compass;
+  const avatars = { Compass, Mountain, Leaf, Gem, Trophy };
+  const selectedAvatar = s?.profile.preferences.avatar || "Compass";
+  const Avatar = Object.hasOwn(avatars, selectedAvatar)
+    ? avatars[selectedAvatar as keyof typeof avatars]
+    : Compass;
   const navButton = (p: View, I: typeof Compass, label?: string) => (
     <a
       key={p}

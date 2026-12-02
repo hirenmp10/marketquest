@@ -75,7 +75,7 @@ it("generates one private draft, consumes measured tokens, and serves it only af
 it("validates Gemini reference selections, uses cache and honours the budget", async () => {
   process.env.AI_PROVIDER = "gemini";
   fake.gemini.mockResolvedValue({
-    text: '{"primary":1,"followup":2}',
+    text: '{"primary":1,"followup":2,"explanation":"Keep a written budget and compare planned spending with the amount left."}',
     usageMetadata: { totalTokenCount: 60 },
   });
   const fallback = {

@@ -1,3 +1,5 @@
+import { prepareDaily, gradeDaily } from "@/lib/daily";
+import { observations } from "@/lib/observations";
 import { getHeadlines } from "@/lib/news";
 import { readCommand } from "@/lib/request";
 import { administer } from "@/lib/admin";
@@ -12,7 +14,12 @@ import { assign, answer, seed } from "@/lib/lessons";
 import { orderInput, place, cancel } from "@/lib/trading";
 import { companies } from "@/lib/market";
 import { snapshot } from "@/lib/state";
-import { dayIST, objectives } from "@/lib/curriculum";
+import {
+  avatarXp,
+  explorerAvatars,
+  dayIST,
+  objectives,
+} from "@/lib/curriculum";
 import { startAssessment, gradeAssessment } from "@/lib/assessment";
 import { timeZones } from "@/lib/notifications";
 import { contribute } from "@/lib/challenges";
@@ -43,15 +50,35 @@ const profile = z.object({
     .default("08:00"),
   topics: z.string().max(160),
   assessment: z.enum(["essentials", "borrow", "skip"]),
-  avatar: z.enum(["Compass", "Leaf", "Mountain"]),
+  avatar: z.enum(explorerAvatars),
 });
 async function action(tx: Tx, id: string, op: string, data: unknown) {
   switch (op) {
+    case "gradeDaily": {
+      const v = z
+        .object({
+          day: z.iso.date(),
+          picks: z.array(z.number().int().min(0).max(2)).min(1).max(5),
+        })
+        .parse(data);
+      return gradeDaily(tx, id, v.day, v.picks);
+    }
+    case "observations":
+    case "newsExplanation":
+    case "daily":
     case "news":
     case "state":
       return null;
     case "profile": {
       const p = profile.parse(data);
+      if (avatarXp[p.avatar]) {
+        const [earned] = await tx.rows<{ xp: number }>(
+          "SELECT COALESCE(SUM(amount),0) AS xp FROM xp WHERE owner=?",
+          [id],
+        );
+        if (Number(earned.xp) < avatarXp[p.avatar])
+          throw new DomainError("Earn more learning XP to unlock this avatar");
+      }
       if (p.share && !p.adult)
         throw new DomainError("Learning leagues are available to adults only");
       if (!p.adult || !p.share) {
@@ -302,7 +329,30 @@ export async function POST(req: NextRequest) {
       if (error) throw new DomainError("Deletion could not be completed", 503);
     }
     let result: unknown = await transaction((tx) => action(tx, id, op, data));
+    if (op === "daily") result = await prepareDaily(id);
     if (op === "news") result = await getHeadlines();
+    if (op === "observations")
+      result = await observations(z.enum(["economic", "quote"]).parse(data));
+    if (op === "newsExplanation") {
+      const url = z.url().max(2048).parse(data);
+      const feed = await getHeadlines(),
+        article = feed.items.find((h) => h.url === url);
+      if (!article)
+        throw new DomainError("This authorized headline is unavailable");
+      const fallback = {
+        source: "Curriculum reference",
+        text: article.context,
+      };
+      result =
+        process.env.NEWS_AI_ALLOWED === "true"
+          ? await adaptiveMentor(
+              id,
+              article.headline,
+              "Explain the financial concept in this headline",
+              fallback,
+            )
+          : fallback;
+    }
     if (op === "mentor") {
       const q = z
         .object({ question: short.or(z.string().max(600)), style: short })

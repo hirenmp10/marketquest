@@ -14,7 +14,7 @@ import { useGame, PageHead, Spark, Chip } from "./shared";
 import { money } from "@/lib/market";
 import News from "./News";
 import Scenario from "./Scenario";
-import { marketEvent } from "@/lib/providers";
+import { marketEvent, fictionalEarnings } from "@/lib/providers";
 const EquityChart = dynamic(() => import("./EquityChart"), { ssr: false });
 import Chart from "./MarketChart";
 import Trading from "./OrderTicket";
@@ -262,17 +262,21 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
       <section className="panel feature">
         <div className="cardhead">
           <TrendingUp size={17} />
-          <h2>{marketEvent(s.tick)[0]}</h2>
+          <h2>{marketEvent(s.tick, s.eventMinutes)[0]}</h2>
           <Chip tone="neutral">Fictional news</Chip>
         </div>
-        <p>{marketEvent(s.tick)[1]}</p>
+        <p>{marketEvent(s.tick, s.eventMinutes)[1]}</p>
         <details className="financials">
           <summary>{c.name} · simulated financials</summary>
           <p>
-            Training scenario · Annual revenue {money(c.base * 100000)}.
-            Illustrative operating costs {money(c.base * 82000)}. Operating
-            profit {money(c.base * 18000)}. Compare the 18% operating margin
-            with a scenario where costs rise while revenue stays flat.
+            Training scenario · Annual revenue{" "}
+            {money(fictionalEarnings(c, s.tick, s.eventMinutes).revenue)}.
+            Illustrative operating costs{" "}
+            {money(fictionalEarnings(c, s.tick, s.eventMinutes).costs)}.
+            Operating profit{" "}
+            {money(fictionalEarnings(c, s.tick, s.eventMinutes).profit)}.
+            Compare the operating margin with a scenario where costs rise while
+            revenue stays flat.
           </p>
         </details>
       </section>

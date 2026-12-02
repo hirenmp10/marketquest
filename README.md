@@ -1,5 +1,7 @@
 # MarketQuest
 
+For permanent hosting, progress transfer, the scheduled learning session, AI activation and phone installation, use the [Phase 2 deployment guide](docs/PHASE_2.md).
+
 Learn. Practice. Grow.
 
 MarketQuest is a financial literacy adventure for Indian learners. Study in twelve curriculum worlds, plan a hypothetical allowance and practise trading with a ₹1,00,000 virtual wallet. All exchange companies, quotes and events are fictional.
@@ -48,15 +50,15 @@ Each adult learner opts into league sharing in Profile. Open **Friends league**,
 
 ## Troubleshooting
 
-| Symptom | What to check |
-| --- | --- |
-| Node cannot import node:sqlite | Use Node 24. Check `node --version` in the terminal that starts Next. |
-| Hosted authentication requires configuration | Use `APP_MODE=local` only on a local machine, or configure the hosted Supabase public variables and rebuild. |
-| Hosted sign-in succeeds but requests fail | Verify the PostgreSQL URL, trusted TLS certificate chain, migrations and exact app origin. |
-| Browser goes back to sign-in | Verify email confirmation and the Auth redirect allowlist. |
-| Quote expired | Refresh the exchange quote and review a new order ticket. |
-| AI stays in studio mode | Check authorization, model support, budget, per-user limits, provider kill switch and approved content queue. |
-| Dev page stays at opening your adventure | Open localhost directly and allow local WebSocket traffic. The optimized build works independently of development hot reload. |
+| Symptom                                      | What to check                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Node cannot import node:sqlite               | Use Node 24. Check `node --version` in the terminal that starts Next.                                                         |
+| Hosted authentication requires configuration | Use `APP_MODE=local` only on a local machine, or configure the hosted Supabase public variables and rebuild.                  |
+| Hosted sign-in succeeds but requests fail    | Verify the PostgreSQL URL, trusted TLS certificate chain, migrations and exact app origin.                                    |
+| Browser goes back to sign-in                 | Verify email confirmation and the Auth redirect allowlist.                                                                    |
+| Quote expired                                | Refresh the exchange quote and review a new order ticket.                                                                     |
+| AI stays in studio mode                      | Check authorization, model support, budget, per-user limits, provider kill switch and approved content queue.                 |
+| Dev page stays at opening your adventure     | Open localhost directly and allow local WebSocket traffic. The optimized build works independently of development hot reload. |
 
 Read [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md), [test coverage](docs/TESTING.md) and [privacy and legal review](docs/COMPLIANCE.md) for implementation details.
 

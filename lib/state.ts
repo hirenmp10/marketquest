@@ -30,7 +30,12 @@ export async function snapshot(tx: Tx, id: string) {
     .filter((x) => x.event.startsWith("lesson/"))
     .map((x) => x.event.slice(7));
   const rules = await marketRules(tx);
-  const market = marketSnapshot(t, rules.seed, rules.version);
+  const market = marketSnapshot(
+    t,
+    rules.seed,
+    rules.version,
+    rules.eventMinutes,
+  );
   const day = dayIST();
   const orders = await tx.rows<Order>(
     "SELECT id,symbol,qty,side,kind,cap,price,fee,status,tick,filled_tick,request_id FROM orders WHERE owner=? ORDER BY tick DESC,id DESC LIMIT 100",
@@ -92,6 +97,7 @@ export async function snapshot(tx: Tx, id: string) {
     company: market[dayNumber % market.length].symbol,
   };
   return {
+    eventMinutes: rules.version >= 3 ? rules.eventMinutes : 180,
     studyPlan,
     expenseMonth: month.total,
     expenses: await tx.rows<{
@@ -134,7 +140,15 @@ export async function snapshot(tx: Tx, id: string) {
     today: day,
     tick: t,
     xp: xp.reduce((s, x) => s + x.amount, 0),
-    streak: streakOf(xp.map((x) => x.created)),
+    streak: streakOf([
+      ...xp.map((x) => x.created),
+      ...(
+        await tx.rows<{ day: string }>(
+          "SELECT day FROM activities WHERE owner=? AND kind='streak-recovery'",
+          [id],
+        )
+      ).map((r) => r.day),
+    ]),
     todayLessons: xp.filter(
       (x) => x.created === day && x.event.startsWith("lesson/"),
     ).length,

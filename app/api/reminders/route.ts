@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { runSchedule } from "@/lib/notifications";
 
+export const maxDuration = 60;
 export async function GET(req: NextRequest) {
   const a = Buffer.from(req.headers.get("authorization") || ""),
     key = process.env.CRON_SECRET,

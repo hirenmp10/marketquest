@@ -85,7 +85,11 @@ export interface MarketProvider {
 }
 export const tickNow = () => Math.floor(Date.now() / 60000);
 const wave = (x: number) => Math.sin(2 * Math.PI * x);
-export function synthetic(seed = 73, version = 2): MarketProvider {
+export function synthetic(
+  seed = 73,
+  version = 2,
+  eventMinutes = 180,
+): MarketProvider {
   function close(c: Company, t: number) {
     const k = companies.findIndex((company) => company.symbol === c.symbol) + 1,
       s = seed % 720;
@@ -93,12 +97,17 @@ export function synthetic(seed = 73, version = 2): MarketProvider {
     const sector =
       companies.findIndex((other) => other.sector === c.sector) + 1;
     // Each 180-minute event starts and fades smoothly to preserve continuous prices.
-    const event = Math.floor(p / 180),
+    const duration = version >= 3 ? eventMinutes : 180;
+    const event = ((Math.floor(t / duration) % 4) + 4) % 4,
       impact = [0.04, 0.025 * wave(k / 7), -0.055, 0.035][event];
     const factor =
       version >= 2
         ? 0.035 * wave((p + s + sector * 31) / 240) +
-          impact * Math.sin((Math.PI * (p % 180)) / 180)
+          impact *
+            Math.sin(
+              (Math.PI * (((t % duration) + duration) % duration)) / duration,
+            ) +
+          (version >= 3 ? 0.025 * wave((t + s + sector * 37) / 10080) : 0)
         : 0;
     return Math.max(
       100,
@@ -137,8 +146,13 @@ export const money = (paise: number, decimals = 0) =>
     maximumFractionDigits: decimals,
     minimumFractionDigits: decimals,
   }).format(paise / 100);
-export function marketSnapshot(t = tickNow(), seed = 73, version = 2) {
-  const provider = synthetic(seed, version);
+export function marketSnapshot(
+  t = tickNow(),
+  seed = 73,
+  version = 2,
+  eventMinutes = 180,
+) {
+  const provider = synthetic(seed, version, eventMinutes);
   return companies.map((c) => {
     const bars = Array.from({ length: 96 }, (_, i) =>
       provider.quote(c, t - 95 + i),
