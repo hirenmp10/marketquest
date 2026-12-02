@@ -233,10 +233,14 @@ export default function Profile({
           <section className="panel feature">
             <h2>Workspace</h2>
             <Chip>
-              {s.mode === "local" ? "Local guest demo" : "Hosted account"}
+              {s.mode === "preview"
+                ? "Private preview"
+                : s.mode === "local"
+                  ? "Local guest demo"
+                  : "Hosted account"}
             </Chip>
             <p>
-              {s.mode === "local"
+              {s.mode !== "hosted"
                 ? "Progress belongs to this browser session and is stored in the local server database."
                 : "Your progress belongs to your authenticated account."}
             </p>

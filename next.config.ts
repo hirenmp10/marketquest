@@ -1,10 +1,23 @@
 import type { NextConfig } from "next";
+const preview = process.env.APP_MODE === "preview";
+const assetPath = "/marketquest-assets";
 const config: NextConfig = {
+  assetPrefix: preview ? assetPath : undefined,
+  async rewrites() {
+    return preview
+      ? [
+          {
+            source: assetPath + "/_next/static/:asset*",
+            destination: "/_next/static/:asset*",
+          },
+        ]
+      : [];
+  },
   poweredByHeader: false,
   devIndicators: false,
   serverExternalPackages: ["postgres"],
   async headers() {
-    return [
+    const rules = [
       {
         source: "/:path*",
         headers: [
@@ -25,6 +38,34 @@ const config: NextConfig = {
           },
         ],
       },
+    ];
+    if (!preview) return rules;
+    const origin = new URL(process.env.APP_ORIGIN!);
+    const hosts = [
+      origin.hostname,
+      ...(process.env.MQ_PREVIEW_BACKEND_HOSTS || "")
+        .split(",")
+        .filter(Boolean)
+        .map((host) => new URL("http://" + host.trim()).hostname),
+    ];
+    const csp = rules[0].headers.find(
+      (header) => header.key === "Content-Security-Policy",
+    )!;
+    return [
+      ...rules,
+      ...hosts.map((host) => ({
+        source: "/:path*",
+        has: [{ type: "host" as const, value: host.replaceAll(".", "\\.") }],
+        headers: [
+          {
+            ...csp,
+            value: csp.value.replace(
+              "frame-ancestors 'none'",
+              "frame-ancestors 'self' https://chatgpt.com https://codex.openai.com",
+            ),
+          },
+        ],
+      })),
     ];
   },
 };

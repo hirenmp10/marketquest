@@ -1,11 +1,17 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { checkPreviewRequest, PreviewKeyRequired } from "./preview";
 import { DomainError, mode, type Tx } from "./db";
 import type { NextRequest } from "next/server";
 export const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex");
 export async function hostedId(req: NextRequest) {
-  if (mode() === "local") {
+  const access = mode();
+  if (access === "preview") {
+    checkPreviewRequest(req.headers);
+    return null;
+  }
+  if (access === "local") {
     const host = new URL("http://" + req.headers.get("host")).hostname;
     if (
       process.env.NODE_ENV === "production" &&
@@ -45,6 +51,7 @@ export async function identify(
     );
     id = s?.owner;
   }
+  if (!id && !create && mode() === "preview") throw new PreviewKeyRequired();
   if (!id && !create)
     throw new DomainError("Open the dashboard to start a session", 401);
   if (!id) {

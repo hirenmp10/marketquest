@@ -6,12 +6,12 @@ import { z } from "zod";
 
 export function mode() {
   const value = z
-    .enum(["hosted", "local"])
+    .enum(["hosted", "local", "preview"])
     .parse(
       process.env.APP_MODE ??
         (process.env.NODE_ENV === "production" ? "hosted" : "local"),
     );
-  if (value === "local" && process.env.VERCEL)
+  if (value !== "hosted" && process.env.VERCEL)
     throw new Error("Hosted deployments require hosted authentication");
   return value;
 }

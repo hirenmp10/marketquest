@@ -1,5 +1,19 @@
 # MarketQuest release checkpoint
 
+## Owner-only HTTPS preview on 2 December 2026
+
+The preview release builds on commit `772353a`. It serves the existing SQLite game through an authenticated preview mode. A new browser enters the owner's key to create its own session. The server requires the configured HTTPS Origin and checks the backend Host independently of forwarding headers.
+
+**Asset audit.** The baseline HTML referenced existing Next.js files. The preview build now gives its CSS, fonts, initial scripts and lazy chunks a same-origin application path under `/marketquest-assets/`. There is no base path or middleware intercept. The HTML has private, no-store caching. The service worker caches only the public offline guide, manifest and icons. Against the rebuilt server, eight JavaScript files, one stylesheet and nine fonts returned HTTP 200 with the expected MIME types and bodies identical to the build files.
+
+**Initialization and frames.** The baseline local identity check rejected the preview hostname before a session could start. The baseline CSP also denied all framing. In preview mode an anonymous request now reaches the key prompt. Successful initialization verifies cookie persistence. A timeout or a non-JSON gateway response now offers a retry, and the initial HTML includes a reload link if hydration stalls. Configured preview hosts allow the ChatGPT and Codex embedding origins. Browsers can keep distinct sessions in the embedded and top-level views.
+
+**Live verification boundary.** Cloud reported an active workspace and an HTTP portal on port 3000. The detached production server bound to `0.0.0.0:3000`. Both workspace interfaces served the dashboard and returned the expected 401 key challenge under the public Host and Origin. An outbound HTTPS CONNECT to the actual portal returned 403 from the workspace proxy. Chromium also failed before receiving the portal document. The live gateway's header rewriting, delivery of subresources, allowed frame ancestry and signed-in browser flows remain unobserved here. The original external CSS failure could not be attributed conclusively.
+
+**Regression results.** ESLint, TypeScript, the production build, all 39 Vitest checks and all 13 Playwright checks passed. Chromium exercised a TLS-terminating proxy with a replacement backend Host and a temporary SQLite database. It rendered the styled ₹1,00,000 dashboard, loaded the Academy, graded a quiz, executed a virtual purchase and sale, updated holdings, calculated compound interest and resumed earned XP after a reload. The same run exercised a simulated ChatGPT parent with a partitioned cookie, an invalid key, and recovery after a non-JSON 503 response. Screenshots show the production build in this HTTPS fixture. Row digests for all 38 tables in the workspace database matched their pre-audit values.
+
+## Baseline release
+
 The credential-free demo runs on Node 24 with SQLite. The production build served the dashboard and opened the first academy lesson in Chromium on this cloud machine. The application implementation is in commit `5c4d276` on the local `work` branch. Hosted deployment and live provider validation are pending.
 
 ## Delivered workflows

@@ -5,7 +5,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z, ZodError } from "zod";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { transaction, DomainError, type Tx } from "@/lib/db";
+import { transaction, DomainError, mode, type Tx } from "@/lib/db";
+import { previewKeyMatches, PreviewKeyRequired } from "@/lib/preview";
 import { hostedId, identify, rate } from "@/lib/identity";
 import { assign, answer, seed } from "@/lib/lessons";
 import { orderInput, place, cancel } from "@/lib/trading";
@@ -270,14 +271,19 @@ export async function POST(req: NextRequest) {
       .object({ op: short, data: z.unknown().optional() })
       .parse(await readCommand(req));
     const verified = await hostedId(req);
+    const preview = mode() === "preview";
+    const canStart =
+      op === "state" &&
+      (!preview ||
+        previewKeyMatches(req.headers.get("x-marketquest-preview-key")));
     const identity = await transaction(async (tx) => {
-      await seed(tx);
       const actor = await identify(
         tx,
         verified,
         req.cookies.get("mq_session")?.value,
-        op === "state",
+        canStart,
       );
+      await seed(tx);
       await rate(tx, "cmd/" + actor.id, 160);
       return actor;
     });
@@ -318,15 +324,20 @@ export async function POST(req: NextRequest) {
       { result, state },
       { headers: { "Cache-Control": "private, no-store" } },
     );
-    if (token)
-      res.cookies.set("mq_session", token, {
-        httpOnly: true,
-        sameSite: "strict",
-        secure: req.nextUrl.protocol === "https:",
-        path: "/",
-        maxAge: 2592000,
+    const embedded =
+      preview && req.headers.get("x-marketquest-embedded") === "1";
+    const cookieOptions = {
+      httpOnly: true,
+      sameSite: embedded ? ("none" as const) : ("strict" as const),
+      secure: preview || req.nextUrl.protocol === "https:",
+      partitioned: embedded,
+      path: "/",
+    };
+    if (token || op === "delete")
+      res.cookies.set("mq_session", token || "", {
+        ...cookieOptions,
+        maxAge: op === "delete" ? 0 : 2592000,
       });
-    if (op === "delete") res.cookies.delete("mq_session");
     return res;
   } catch (e) {
     const status =
@@ -349,6 +360,9 @@ export async function POST(req: NextRequest) {
     }
     return NextResponse.json(
       {
+        ...(e instanceof PreviewKeyRequired
+          ? { code: "preview_key_required" }
+          : {}),
         error:
           e instanceof DomainError
             ? e.message

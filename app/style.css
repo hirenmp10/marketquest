@@ -1636,3 +1636,15 @@ legend {
     overflow-wrap: anywhere;
   }
 }
+
+.startup-reload {
+  animation: show-reload 12s step-end;
+}
+@keyframes show-reload {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}

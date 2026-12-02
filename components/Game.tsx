@@ -60,42 +60,87 @@ const nav = [
     ],
   },
 ] as const;
-let initialRequest: Promise<{ state?: State; error?: string }> | null = null;
-async function request(op: string, data?: unknown) {
+let initialRequest: Promise<{
+  state?: State;
+  error?: string;
+  code?: string;
+}> | null = null;
+async function request(op: string, data?: unknown, previewKey?: string) {
   const session = auth ? (await auth.auth.getSession()).data.session : null;
   const res = await fetch("/api/game", {
     method: "POST",
+    credentials: "same-origin",
+    ...(op === "state" ? { signal: AbortSignal.timeout(15000) } : {}),
     headers: {
       "Content-Type": "application/json",
+      ...(window.top !== window.self ? { "x-marketquest-embedded": "1" } : {}),
+      ...(previewKey ? { "x-marketquest-preview-key": previewKey } : {}),
       ...(session ? { Authorization: "Bearer " + session.access_token } : {}),
     },
     body: JSON.stringify({ op, data }),
   });
+  if (!res.headers.get("content-type")?.includes("application/json"))
+    throw new Error(
+      "The server returned an unreadable response (HTTP " + res.status + ").",
+    );
   return res.json();
 }
 export default function Game({ initial }: { initial: View }) {
   const [v, setView] = useState(initial),
     [s, setState] = useState<State | null>(null),
     [error, setError] = useState(""),
+    [keyRequired, setKeyRequired] = useState(false),
     [toast, setToast] = useState(""),
     [busy, setBusy] = useState(false),
     [mobile, setMobile] = useState(false),
     [offline, setOffline] = useState(false),
     [theme, setTheme] = useState("dark");
-  const start = useCallback(() => {
-    initialRequest ??= request("state").finally(() => {
+  const start = useCallback((key?: string) => {
+    initialRequest ??= (async () => {
+      const response = await request("state", undefined, key);
+      if (key && response.code === "preview_key_required")
+        return {
+          ...response,
+          error:
+            "That preview key was not accepted. Check the key and try again.",
+        };
+      if (key && response.state) {
+        // Confirm that this browser retained the HttpOnly session cookie.
+        const resumed = await request("state");
+        if (resumed.code === "preview_key_required")
+          return {
+            error:
+              "The browser could not save the preview session cookie. Allow cookies for this preview and retry.",
+            code: resumed.code,
+          };
+        return resumed;
+      }
+      return response;
+    })().finally(() => {
       initialRequest = null;
     });
     initialRequest
       .then((r) => {
+        setKeyRequired(r.code === "preview_key_required");
         if (r.state) setState(r.state);
         else setError(r.error || "Unable to open workspace");
       })
-      .catch(() => setError("Connection unavailable. Retry when online."));
+      .catch((reason: unknown) =>
+        setError(
+          reason instanceof Error && reason.message.includes("HTTP")
+            ? reason.message
+            : "The workspace did not respond. Check your connection and retry.",
+        ),
+      );
   }, []);
   useEffect(() => {
     start();
-    const t = localStorage.getItem("mq-theme") || "dark";
+    let t = "dark";
+    try {
+      t = localStorage.getItem("mq-theme") || "dark";
+    } catch {
+      /* Embedded storage can be restricted. */
+    }
     document.documentElement.dataset.theme = t;
     queueMicrotask(() => setTheme(t));
     const pop = () => {
@@ -156,7 +201,11 @@ export default function Game({ initial }: { initial: View }) {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("mq-theme", next);
+    try {
+      localStorage.setItem("mq-theme", next);
+    } catch {
+      /* Theme still applies in this tab. */
+    }
   };
   const Avatar =
     s?.profile.preferences.avatar === "Leaf"
@@ -300,12 +349,44 @@ export default function Game({ initial }: { initial: View }) {
             <div className="access">
               <h1>Open your workspace</h1>
               <p>{error}</p>
-              {auth && <AuthPanel onDone={start} />}
-              <button onClick={start}>Retry connection</button>
+              {keyRequired ? (
+                <form
+                  className="form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    const key = String(
+                      new FormData(form).get("key") || "",
+                    ).trim();
+                    form.reset();
+                    start(key);
+                  }}
+                >
+                  <label>
+                    Workspace preview key
+                    <input
+                      name="key"
+                      type="password"
+                      autoComplete="off"
+                      required
+                    />
+                  </label>
+                  <button className="primary">Open adventure</button>
+                </form>
+              ) : (
+                <>
+                  {auth && <AuthPanel onDone={start} />}
+                  <button onClick={() => start()}>Retry connection</button>
+                </>
+              )}
             </div>
           ) : (
             <div className="loading" role="status">
               <Compass /> Opening your adventure…
+              <a className="startup-reload" href="">
+                Taking a while? Reload the page
+              </a>
+              <noscript>Enable JavaScript to open your adventure.</noscript>
             </div>
           )}
         </main>
