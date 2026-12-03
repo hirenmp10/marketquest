@@ -5,6 +5,7 @@ import { DomainError, transaction, type Tx } from "./db";
 import { objectives, dayIST, streakOf } from "./curriculum";
 import { createLesson, type Mastery } from "./lessons";
 import { companies } from "./market";
+import { marketEvent } from "./providers";
 
 const text = z.string().trim().min(8).max(500);
 const coachSchema = z
@@ -28,6 +29,8 @@ type Question = {
 type Plan = {
   day: string;
   weekly: boolean;
+  weeklySummary?: string;
+  economicActivity?: string;
   minutes: number;
   level: string;
   objective: string;
@@ -187,11 +190,26 @@ async function generate(
   return {
     day,
     weekly,
+    ...(weekly
+      ? {
+          weeklySummary:
+            "You have completed " +
+            completed.size +
+            " curriculum objectives. " +
+            mastery.filter((item) => item.review <= day).length +
+            " concepts are due for review. This mastery check starts with " +
+            objective(review).title +
+            ".",
+        }
+      : {}),
     minutes: Number(prefs.minutes || 20),
     level: prefs.level || "Beginner",
     objective: next.id,
     review,
     company: company.symbol,
+    economicActivity: marketEvent(
+      Date.parse(day + "T12:00:00Z") / 60000 + (seed % 1440),
+    )[1],
     source: "Offline curriculum studio",
     lesson: next.reference,
     revision: objective(review).reference,
@@ -211,13 +229,13 @@ export async function ensureDaily(
       [owner, day],
     );
   const [existing] = await get();
-  if (existing) return existing;
+  if (existing) return { ...existing, prepared: false };
   const plan = await generate(tx, owner, day, prefs);
   await tx.run(
     "INSERT INTO daily_sessions(owner,day,plan) VALUES(?,?,?) ON CONFLICT DO NOTHING",
     [owner, day, JSON.stringify(plan)],
   );
-  return (await get())[0];
+  return { ...(await get())[0], prepared: true };
 }
 export function applyCoaching(plan: Plan, raw: unknown): Plan {
   const coach = coachSchema.parse(raw);

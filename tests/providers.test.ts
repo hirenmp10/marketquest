@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { transaction } from "../lib/db";
 import { identify } from "../lib/identity";
 import { assign, createLesson, seed } from "../lib/lessons";
-import { adaptiveMentor, prepareDraft, validateGenerated } from "../lib/ai";
+import {
+  adaptiveMentor,
+  aiConfiguration,
+  configuredProvider,
+  prepareDraft,
+  validateGenerated,
+} from "../lib/ai";
 // Both official SDKs are replaced in this test process. No transport is invoked.
 const fake = vi.hoisted(() => ({ completion: vi.fn(), gemini: vi.fn() }));
 vi.mock("openai", () => ({
@@ -14,6 +20,7 @@ vi.mock("openai", () => ({
   },
 }));
 vi.mock("@google/genai", () => ({
+  ThinkingLevel: { MINIMAL: "MINIMAL" },
   GoogleGenAI: class {
     models = { generateContent: fake.gemini };
   },
@@ -28,6 +35,7 @@ beforeAll(async () => {
   });
   Object.assign(process.env, {
     AI_PAID_CALLS_ENABLED: "true",
+    AI_GEMINI_ADULT_AUDIENCE_CONFIRMED: "true",
     AI_MODEL: "fixture-model",
     OPENAI_API_KEY: "test-only",
     GEMINI_API_KEY: "test-only",
@@ -103,4 +111,57 @@ it("validates Gemini reference selections, uses cache and honours the budget", a
     ).source,
   ).toContain("fallback");
   expect(fake.gemini).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the Gemini free gate separate, validates consent and sends bounded follow-up context", async () => {
+  vi.stubEnv("AI_PROVIDER", "gemini");
+  vi.stubEnv("AI_MODEL", undefined);
+  vi.stubEnv("AI_PAID_CALLS_ENABLED", "false");
+  vi.stubEnv("AI_GEMINI_FREE_TIER_ENABLED", "true");
+  vi.stubEnv("AI_DAILY_BUDGET", "30000");
+  vi.stubEnv("AI_MAX_DAILY_REQUESTS", "3");
+  try {
+    vi.stubEnv("AI_GEMINI_ADULT_AUDIENCE_CONFIRMED", "false");
+    expect(configuredProvider()).toBeNull();
+    vi.stubEnv("AI_GEMINI_ADULT_AUDIENCE_CONFIRMED", "true");
+    expect(aiConfiguration()).toMatchObject({
+      tier: "gemini-free",
+      model: "gemini-3.1-flash-lite",
+    });
+    const fallback = {
+      source: "Offline",
+      text: "Compare a savings plan to your budget.",
+    };
+    const question = "How can I start with my monthly allowance?";
+    const previousQuestion = "How do emergency funds work?";
+    const before = fake.gemini.mock.calls.length;
+    expect(
+      await adaptiveMentor(owner, question, "Beginner", fallback, {
+        previousQuestion,
+      }),
+    ).toEqual(fallback);
+    expect(fake.gemini).toHaveBeenCalledTimes(before);
+    expect(
+      (
+        await adaptiveMentor(owner, question, "Beginner", fallback, {
+          previousQuestion,
+          cloudConsent: true,
+        })
+      ).source,
+    ).toBe("AI-guided reference tutor");
+    expect(fake.gemini).toHaveBeenCalledTimes(before + 1);
+    expect(fake.gemini.mock.lastCall?.[0]).toMatchObject({
+      model: "gemini-3.1-flash-lite",
+      config: { thinkingConfig: { thinkingLevel: "MINIMAL" } },
+    });
+    expect(fake.gemini.mock.lastCall?.[0].contents).toContain(previousQuestion);
+    await adaptiveMentor(owner, "What is an expense?", "Beginner", fallback, {
+      cloudConsent: true,
+    });
+    expect(fake.gemini).toHaveBeenCalledTimes(before + 1);
+    vi.stubEnv("AI_PAID_CALLS_ENABLED", "true");
+    expect(configuredProvider()).toBeNull();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

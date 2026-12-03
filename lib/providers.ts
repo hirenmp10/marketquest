@@ -69,9 +69,29 @@ export function marketEvent(t: number, duration = 180) {
       "A fictional transport corridor reopens. Consider why a lower delivery cost might change a business forecast.",
     ],
   ];
-  return events[
-    ((Math.floor(t / duration) % events.length) + events.length) % events.length
+  const alternatives = [
+    [
+      "Expansion plans",
+      "Fictional businesses consider opening stores during a strong market. Compare expected demand, setup costs, and the risk of taking on debt.",
+    ],
+    [
+      "Interest rate review",
+      "A fictional central bank raises rates. Compare how a more expensive loan could affect a company that plans to borrow.",
+    ],
+    [
+      "Inflation pressure",
+      "A fictional rise in essentials prices reduces household buying power. Compare which fictional industries might be more exposed.",
+    ],
+    [
+      "Demand recovers",
+      "A fictional slowdown eases. Consider whether a recovery in sales also improves cash flow when customers pay later.",
+    ],
   ];
+  const cycle = Math.floor(t / duration);
+  const phase = ((cycle % events.length) + events.length) % events.length;
+  return Math.floor(cycle / events.length) % 2
+    ? alternatives[phase]
+    : events[phase];
 }
 
 export function fictionalEarnings(

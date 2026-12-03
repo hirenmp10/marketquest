@@ -5,5 +5,11 @@
   "buildCommand": "node scripts/prepare-vercel.mjs && npm run build && node scripts/verify-hosted-release.mjs",
   "regions": [
     "hnd1"
+  ],
+  "crons": [
+    {
+      "path": "/api/reminders",
+      "schedule": "0 13 * * *"
+    }
   ]
 }

@@ -12,7 +12,7 @@ export default function Profile({
   theme: string;
   toggle: () => void;
 }) {
-  const { s, cmd, notify, busy } = useGame(),
+  const { s, cmd, notify, busy, installApp, installed } = useGame(),
     p = s.profile.preferences;
   const [zone, setZone] = useState(p.zone || "Asia/Kolkata"),
     [quietFrom, setQuietFrom] = useState(p.quietFrom || "21:00"),
@@ -254,6 +254,15 @@ export default function Profile({
             </button>
           </section>
           <section className="panel feature">
+            {installed ? (
+              <p>MarketQuest is open as an installed app.</p>
+            ) : (
+              installApp && (
+                <button className="primary" onClick={installApp}>
+                  Install MarketQuest
+                </button>
+              )
+            )}
             <details className="install-guide">
               <summary>
                 <Download size={17} /> Install MarketQuest

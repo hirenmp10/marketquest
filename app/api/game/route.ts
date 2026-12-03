@@ -245,13 +245,15 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
           question: z.string().trim().min(2).max(600),
           style: short,
           context: z.boolean(),
+          previousQuestion: z.string().trim().max(600).optional(),
+          cloudConsent: z.boolean().optional(),
         })
         .parse(data);
       let topic = "Needs and wants";
       let mastery: string[] = [];
       let portfolio = "Portfolio context is off.";
       if (p.context) {
-        const [lessons, scores, [holding]] = await Promise.all([
+        const [lessons, scores, [holding], [mistake]] = await Promise.all([
           tx.rows<{ event: string }>(
             "SELECT event FROM xp WHERE owner=? AND event LIKE 'lesson/%'",
             [id],
@@ -264,6 +266,12 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
             "SELECT symbol FROM holdings WHERE owner=? AND qty>0 ORDER BY basis DESC,symbol LIMIT 1",
             [id],
           ),
+          p.style === "Explain my mistake"
+            ? tx.rows<{ objective: string }>(
+                "SELECT l.objective FROM attempts a JOIN lessons l ON l.id=a.lesson WHERE a.owner=? AND a.correct=0 ORDER BY a.created DESC,a.id DESC LIMIT 1",
+                [id],
+              )
+            : [],
         ]);
         const completed = new Set(
           lessons.map((lesson) => lesson.event.slice(7)),
@@ -272,6 +280,10 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
           objectives.find((objective) => !completed.has(objective.id)) ??
           objectives.at(-1)!
         ).title;
+        if (mistake)
+          topic =
+            objectives.find((item) => item.id === mistake.objective)?.title ??
+            topic;
         mastery = scores.flatMap((score) => {
           const objective = objectives.find(
             (item) => item.id === score.objective,
@@ -284,7 +296,15 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
       }
       return {
         source: "Offline reference mentor",
-        text: mentorReply(p.question, p.style, topic, mastery, portfolio),
+        text: mentorReply(
+          p.previousQuestion
+            ? p.previousQuestion + " · " + p.question
+            : p.question,
+          p.style,
+          topic,
+          mastery,
+          portfolio,
+        ),
       };
     }
     case "admin":
@@ -379,13 +399,19 @@ export async function POST(req: NextRequest) {
     }
     if (op === "mentor") {
       const q = z
-        .object({ question: short.or(z.string().max(600)), style: short })
+        .object({
+          question: z.string().trim().min(2).max(600),
+          style: short,
+          previousQuestion: z.string().trim().max(600).optional(),
+          cloudConsent: z.boolean().optional(),
+        })
         .parse(data);
       result = await adaptiveMentor(
         id,
         q.question,
         q.style,
         result as { source: string; text: string },
+        { previousQuestion: q.previousQuestion, cloudConsent: q.cloudConsent },
       );
     }
     if (op === "lesson") {

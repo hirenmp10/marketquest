@@ -207,3 +207,41 @@ test("standalone daily and mentor results avoid resending workspace state", asyn
   const legacy = await request.post("/api/game", { data: { op: "daily" } });
   expect((await legacy.json()).state.wallet.cash).toBe(10_000_000);
 });
+
+test("mentor keeps follow-ups and offers a fresh conversation", async ({
+  page,
+}) => {
+  await page.goto("/mentor");
+  await page.getByLabel("Your question").fill("How can I budget my allowance?");
+  await page.getByRole("button", { name: "Ask mentor" }).click();
+  const conversation = page.getByRole("region", { name: "Conversation" });
+  await expect(conversation).toContainText("How can I budget my allowance?");
+  await page
+    .getByLabel("Ask a follow-up")
+    .fill("Can you explain that in steps?");
+  await page.getByLabel("Teaching style").selectOption("Step by step");
+  await page.getByRole("button", { name: "Ask mentor" }).click();
+  await expect(conversation.getByRole("article")).toHaveCount(2);
+  await expect(conversation).toContainText("Offline reference mentor");
+  await page.getByRole("button", { name: "Start a new conversation" }).click();
+  await expect(conversation).toHaveCount(0);
+});
+
+test("install action only appears when the browser offers installation", async ({
+  page,
+}) => {
+  await page.goto("/profile");
+  const button = page.getByRole("button", { name: "Install MarketQuest" });
+  await expect(button).toHaveCount(0);
+  await page.evaluate(() => {
+    const event = new Event("beforeinstallprompt", { cancelable: true });
+    Object.defineProperty(event, "prompt", {
+      value: async () => ({ outcome: "accepted" }),
+    });
+    window.dispatchEvent(event);
+  });
+  await button.click();
+  await expect(
+    page.getByText("MarketQuest is open as an installed app."),
+  ).toBeVisible();
+});

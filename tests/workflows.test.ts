@@ -168,11 +168,13 @@ it("honours quiet hours and prepares one reminder and one email for a repeated s
   const d = new Date("2026-01-04T12:40:00Z");
   expect(await runSchedule(d, provider)).toEqual({
     created: 1,
+    prepared: 1,
     delivered: 1,
     failed: 0,
   });
   expect(await runSchedule(d, provider)).toEqual({
     created: 0,
+    prepared: 0,
     delivered: 0,
     failed: 0,
   });

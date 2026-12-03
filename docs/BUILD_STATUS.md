@@ -74,3 +74,11 @@ before-and-after screenshots, performance measurements and release limitations.
 The deployed Supabase CA trust configuration and Tokyo function placement are defined
 in source. The optional hosted release probe isolates and removes a temporary learner
 while checking protected workspace access and progress shared across two sessions.
+
+## Phase 3
+
+[Production operations, secure Gemini setup, and mobile downloads](PHASE_3.md).
+
+- The release adds a separate Gemini free-tier gate, adult-audience confirmation, per-user and global request ceilings, and explicit per-message mentor cloud consent. Provider keys and paid generation remain disabled in production until authorized.
+- Daily preparation has a source-controlled Vercel Hobby schedule and an authenticated job record. Local tests prepare the next local date, retry without duplicates, and preserve the previous graded result.
+- Android launcher version 1.1 is pinned to the permanent production origin. Android Build Tools verified its v2 and v3 debug signatures. Browser install readiness and physical installation are separate checks.

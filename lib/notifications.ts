@@ -99,7 +99,8 @@ export async function buildReminders(tx: Tx, date: Date) {
     "SELECT DISTINCT owner FROM orders WHERE status='pending'",
   ))
     await settle(tx, owner, Math.floor(date.getTime() / 60000));
-  let created = 0;
+  let created = 0,
+    prepared = 0;
   const candidates: { owner: string; day: string; attempted: string }[] = [];
   const deliveries: {
     owner: string;
@@ -111,6 +112,7 @@ export async function buildReminders(tx: Tx, date: Date) {
     const prefs: Preferences = JSON.parse(p.preferences),
       { due, day } = reminderWindow(prefs, date);
     const session = await ensureDaily(tx, p.id, day, prefs);
+    if (session.prepared) prepared++;
     if (
       configuredProvider() &&
       !session.opened &&
@@ -182,8 +184,13 @@ export async function buildReminders(tx: Tx, date: Date) {
     "INSERT INTO scheduled_jobs VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET processed=scheduled_jobs.processed+excluded.processed,finished=excluded.finished",
     ["reminders/" + dayIST(date), date.toISOString(), created],
   );
+  await tx.run(
+    "INSERT INTO scheduled_jobs VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET processed=scheduled_jobs.processed+excluded.processed,finished=excluded.finished",
+    ["adventures/" + dayIST(date), date.toISOString(), prepared],
+  );
   return {
     created,
+    prepared,
     deliveries,
     candidate: candidates.sort((a, b) =>
       a.attempted.localeCompare(b.attempted),
@@ -191,7 +198,7 @@ export async function buildReminders(tx: Tx, date: Date) {
   };
 }
 export async function runSchedule(date: Date, provider = emailProvider()) {
-  const { created, deliveries, candidate } = await transaction((tx) =>
+  const { created, prepared, deliveries, candidate } = await transaction((tx) =>
     buildReminders(tx, date),
   );
   let delivered = 0,
@@ -239,5 +246,5 @@ export async function runSchedule(date: Date, provider = emailProvider()) {
         failed++;
       }
     }
-  return { created, delivered, failed };
+  return { created, prepared, delivered, failed };
 }

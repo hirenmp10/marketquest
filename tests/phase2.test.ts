@@ -64,7 +64,11 @@ it("prepares learning without reminder consent and resumes a scheduled or on-dem
   expect(a).toEqual(b);
   expect(a.xp).toBe(picks.length * 10);
   expect((await prepareDaily(owner, day)).result).toEqual(a);
-  const tomorrow = await prepareDaily(owner, new Date(+day + 86400000));
+  const nextDay = new Date(+day + 86400000);
+  expect((await runSchedule(nextDay, null)).prepared).toBeGreaterThan(0);
+  expect((await runSchedule(nextDay, null)).prepared).toBe(0);
+  expect((await prepareDaily(owner, day)).result).toEqual(a);
+  const tomorrow = await prepareDaily(owner, nextDay);
   expect(tomorrow.questions[0].prompt).not.toBe(plan.questions[0].prompt);
   const coaching = {
     lesson: "Compare spending with income before planning.",

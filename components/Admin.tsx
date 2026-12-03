@@ -5,12 +5,20 @@ import { objectives } from "@/lib/curriculum";
 import type { Lesson } from "@/lib/lessons";
 type Row = { id: string; body: string };
 type Desk = {
+  ai: {
+    tier: string;
+    provider: string | null;
+    model: string | null;
+    dailyTokens: number;
+    dailyRequests: number;
+  };
   errors: { route: string; category: string; created: string }[];
   queue: Row[];
   usage: {
     day: string;
     provider: string;
     reserved: number;
+    attempts: number;
     model: string | null;
     estimated_inr: number | string | null;
   }[];
@@ -186,18 +194,33 @@ export default function Admin() {
                 Add replay scenario
               </button>
               <h2>AI usage</h2>
+              <p>
+                {a.settings.some(
+                  (setting) =>
+                    setting.key === "ai_disabled" && setting.value === "true",
+                )
+                  ? "Paused by administrator"
+                  : a.ai.tier === "offline"
+                    ? "Offline curriculum mode"
+                    : [a.ai.tier, a.ai.provider, a.ai.model]
+                        .filter(Boolean)
+                        .join(" · ")}
+                {" · "}
+                {a.ai.dailyRequests} requests and {a.ai.dailyTokens} tokens per
+                day
+              </p>
               {a.usage.length ? (
                 a.usage.map((u) => (
                   <p key={u.day + u.provider + u.model}>
-                    {u.day} · {u.provider} {u.model} · {u.reserved} charged or
-                    reserved tokens
+                    {u.day} · {u.provider} {u.model} · {u.attempts} attempts ·{" "}
+                    {u.reserved} reported or reserved tokens
                     {u.estimated_inr !== null
                       ? " · estimated ₹" + Number(u.estimated_inr).toFixed(2)
                       : ""}
                   </p>
                 ))
               ) : (
-                <p>No paid usage recorded.</p>
+                <p>No live provider requests recorded.</p>
               )}
               <h2>Group reports</h2>
               {a.reports.length ? (

@@ -110,6 +110,10 @@ async function request(
     result.code = "sign_in_required";
   return result;
 }
+type InstallPrompt = Event & {
+  prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
+};
+
 export default function Game({
   initial,
   hosted,
@@ -127,6 +131,46 @@ export default function Game({
     [mobile, setMobile] = useState(false),
     [offline, setOffline] = useState(false),
     [theme, setTheme] = useState("dark");
+  const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(
+    null,
+  );
+  const [installed, setInstalled] = useState(false);
+  useEffect(() => {
+    const display = window.matchMedia("(display-mode: standalone)");
+    const update = () =>
+      setInstalled(
+        display.matches ||
+          (navigator as Navigator & { standalone?: boolean }).standalone ===
+            true,
+      );
+    const capture = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPrompt);
+    };
+    const complete = () => {
+      setInstalled(true);
+      setInstallPrompt(null);
+    };
+    window.addEventListener("beforeinstallprompt", capture);
+    window.addEventListener("appinstalled", complete);
+    display.addEventListener("change", update);
+    queueMicrotask(update);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", capture);
+      window.removeEventListener("appinstalled", complete);
+      display.removeEventListener("change", update);
+    };
+  }, []);
+  async function installApp() {
+    if (!installPrompt) return;
+    setInstallPrompt(null);
+    try {
+      const result = await installPrompt.prompt();
+      if (result.outcome === "accepted") setInstalled(true);
+    } catch {
+      setToast("Use the browser’s install option to add MarketQuest.");
+    }
+  }
   const start = useCallback(
     (key?: string) => {
       initialRequest ??= (async () => {
@@ -430,7 +474,16 @@ export default function Game({
           )}
           {s ? (
             <Context.Provider
-              value={{ s, go, cmd, notify: setToast, busy, message: toast }}
+              value={{
+                s,
+                go,
+                cmd,
+                notify: setToast,
+                busy,
+                message: toast,
+                installed,
+                installApp: installPrompt ? installApp : undefined,
+              }}
             >
               <Suspense
                 fallback={

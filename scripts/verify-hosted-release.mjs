@@ -121,6 +121,41 @@ if (process.env.MQ_VERIFY_HOSTED_RELEASE === "1") {
       avatar: "Compass",
     });
     assert.equal(saved.state.profile.name, "QA Explorer");
+    if (process.env.MQ_VERIFY_SCHEDULER === "1") {
+      assert.ok(process.env.CRON_SECRET, "Scheduler secret missing");
+      const url = endpoint + "/api/reminders";
+      const guest = await fetch(url);
+      assert.equal(
+        guest.status,
+        401,
+        "Scheduler rejects unauthenticated calls",
+      );
+      const headers = { Authorization: "Bearer " + process.env.CRON_SECRET };
+      const tick = await fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(55000),
+      });
+      assert.equal(tick.status, 200, "Authenticated hosted scheduler status");
+      const result = await tick.json();
+      assert.ok(
+        result.prepared > 0,
+        "Scheduler prepared the new learner’s adventure",
+      );
+      assert.equal(result.delivered, 0, "Scheduler QA sends no email");
+      const retry = await fetch(url, {
+        headers,
+        signal: AbortSignal.timeout(55000),
+      });
+      assert.equal(retry.status, 200);
+      assert.equal(
+        (await retry.json()).prepared,
+        0,
+        "Scheduler retry is idempotent",
+      );
+      console.log(
+        "Hosted scheduler rejected anonymous access, prepared daily plans, and produced no duplicates on retry",
+      );
+    }
     const daily = await command("daily", first, undefined, true);
     assert.equal(daily.state, null);
     assert.equal(daily.result.source, "Offline curriculum studio");

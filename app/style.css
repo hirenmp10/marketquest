@@ -14,7 +14,7 @@
   --purple: #b5a2f2;
   --salmon: #f69c99;
   --shadow: rgba(0, 0, 0, 0.12);
-  --body: "Manrope Variable", sans-serif;
+  --body: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --display: "Space Grotesk Variable", sans-serif;
 }
 :root[data-theme="light"] {
@@ -1923,4 +1923,12 @@ legend {
   .charttools .tabs button,
   .charttools > button { min-height: 44px; }
   .chart-reading small { flex-basis: 100%; }
+}
+
+.mentor-history {
+  display: grid;
+  gap: .75rem;
+}
+.mentor-history article > p:first-child {
+  margin: 0 0 .5rem;
 }

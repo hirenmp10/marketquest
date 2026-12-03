@@ -47,6 +47,9 @@ export default function DailySession() {
         <Timer size={15} /> {session.minutes} minutes
       </small>
       <h3>{objectives.find((o) => o.id === session.objective)?.title}</h3>
+      {session.weeklySummary && (
+        <div className="callout">{session.weeklySummary}</div>
+      )}
       <p>{session.lesson}</p>
       <button
         className="secondary"
@@ -61,6 +64,12 @@ export default function DailySession() {
       <p>{session.revision}</p>
       <h3>Simulated business challenge</h3>
       <p>{session.challenge}</p>
+      {session.economicActivity && (
+        <details className="financials">
+          <summary>Optional economics activity</summary>
+          <p>{session.economicActivity}</p>
+        </details>
+      )}
       <button
         className="secondary"
         onClick={() => {

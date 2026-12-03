@@ -1,3 +1,4 @@
+import { aiConfiguration } from "./ai";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { isAdmin } from "./identity";
@@ -109,6 +110,7 @@ export async function administer(tx: Tx, id: string, data: unknown) {
       new Date().toISOString(),
     ]);
   return {
+    ai: aiConfiguration(),
     errors: await tx.rows(
       "SELECT route,category,created FROM app_errors ORDER BY created DESC LIMIT 25",
     ),
@@ -125,7 +127,7 @@ export async function administer(tx: Tx, id: string, data: unknown) {
       "SELECT id,body FROM lessons WHERE status='pending' LIMIT 40",
     ),
     usage: await tx.rows(
-      "SELECT u.day,u.provider,m.model,SUM(u.tokens) AS reserved, CASE WHEN COUNT(m.rate_paise_per_million)=COUNT(*) THEN SUM(u.tokens*1.0*m.rate_paise_per_million)/100000000.0 END AS estimated_inr FROM ai_usage u LEFT JOIN ai_meter m ON m.usage_id=u.id GROUP BY u.day,u.provider,m.model ORDER BY u.day DESC LIMIT 30",
+      "SELECT u.day,u.provider,m.model,COUNT(*) AS attempts,SUM(u.tokens) AS reserved, CASE WHEN COUNT(m.rate_paise_per_million)=COUNT(*) THEN SUM(u.tokens*1.0*m.rate_paise_per_million)/100000000.0 END AS estimated_inr FROM ai_usage u LEFT JOIN ai_meter m ON m.usage_id=u.id GROUP BY u.day,u.provider,m.model ORDER BY u.day DESC LIMIT 30",
     ),
     settings: await tx.rows("SELECT * FROM settings"),
   };

@@ -1,5 +1,7 @@
 # MarketQuest on the web and phone
 
+For the current production schedule, Gemini gates and the permanent-domain Android launcher, see [Phase 3 deployment](PHASE_3.md).
+
 ## Create the permanent site
 
 1. Create a Supabase **Free** project in your own organization. Choose a nearby region and save its database password in a password manager. Under Authentication, enable email/password, require email confirmation and keep public signup disabled until the friend group is ready. Supabase’s default mail service can restrict eligible recipients. Configure an authorized SMTP service or invite and confirm the test users in the dashboard.

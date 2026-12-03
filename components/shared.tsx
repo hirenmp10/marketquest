@@ -14,6 +14,8 @@ type GameContext = {
   notify: (s: string) => void;
   busy: boolean;
   message: string;
+  installApp?: () => Promise<void>;
+  installed: boolean;
 };
 export const Context = createContext<GameContext | null>(null);
 export function useGame() {
