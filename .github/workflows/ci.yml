@@ -56,3 +56,24 @@ jobs:
       - run: npx playwright install webkit
       - name: Test iPhone layout and offline readiness in WebKit
         run: npm run test:e2e -- tests/e2e/mobile.spec.ts --browser=webkit -g 'iPhone 13'
+
+  auth-audit-fixture:
+    if: github.ref == 'refs/heads/audit/auth-account-management' || github.head_ref == 'audit/auth-account-management'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+    env:
+      MQ_ENGINE: ${{ matrix.engine }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps "$MQ_ENGINE"
+      - run: scripts/run-auth-audit-fixture.sh

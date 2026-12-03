@@ -21,6 +21,14 @@ it("requires a verified hosted user and ignores guest cookies and claimed browse
     auth.getUser.mockResolvedValueOnce({ error: null, data: { user: null } });
     await expect(hostedId(req("expired"))).rejects.toThrow("expired");
     auth.getUser.mockResolvedValueOnce({
+      error: { status: 503, name: "AuthRetryableFetchError" },
+      data: { user: null },
+    });
+    await expect(hostedId(req("try-later"))).rejects.toMatchObject({
+      status: 503,
+    });
+
+    auth.getUser.mockResolvedValueOnce({
       error: null,
       data: { user: { id: "learner-fixture" } },
     });

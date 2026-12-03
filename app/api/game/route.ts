@@ -370,7 +370,9 @@ export async function POST(req: NextRequest) {
       if (error) throw new DomainError("Deletion could not be completed", 503);
     }
     let result: unknown =
-      op === "state" || (op !== "mentor" && independentGameResults.has(op))
+      op === "state" ||
+      (op === "delete" && verified && data === "DELETE") ||
+      (op !== "mentor" && independentGameResults.has(op))
         ? null
         : await transaction((tx) => action(tx, id, op, data));
     if (op === "daily") result = await prepareDaily(id);

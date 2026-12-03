@@ -292,9 +292,17 @@ export default function Profile({
                 <AuthPanel changePassword onDone={() => location.reload()} />
                 <button
                   onClick={async () => {
-                    const auth = await getAuth();
-                    await auth?.auth.signOut();
-                    location.reload();
+                    try {
+                      const auth = await getAuth();
+                      if (!auth) throw new Error("Missing authentication");
+                      const { error } = await auth.auth.signOut({
+                        scope: "local",
+                      });
+                      if (error) throw error;
+                      location.reload();
+                    } catch {
+                      notify("Couldn’t sign out. Try again.");
+                    }
                   }}
                 >
                   Sign out

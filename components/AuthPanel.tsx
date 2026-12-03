@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getAuth, isRecoverySession } from "./auth";
+import {
+  expiredLink,
+  getAuth,
+  isRecoverySession,
+  startGoogleSignIn,
+} from "./auth";
 import { Eye, EyeOff, MailCheck } from "lucide-react";
 
 type Action =
@@ -37,15 +42,32 @@ export default function AuthPanel({
 
   useEffect(() => {
     let mounted = true;
+    if (!changePassword && expiredLink) {
+      queueMicrotask(() => {
+        if (!mounted) return;
+        if (expiredLink === "recovery") setAction("Recover password");
+        setMessage(
+          expiredLink === "recovery"
+            ? "This reset link has expired or was already used. Request a new one."
+            : "This confirmation link has expired or was already used. Sign in to check your account or resend confirmation.",
+        );
+      });
+    }
     void isRecoverySession()
       .then((active) => {
-        if (active && mounted) setAction("Set new password");
+        if (!mounted) return;
+        if (active) setAction("Set new password");
+        else if (!changePassword && location.hash.includes("type=recovery")) {
+          setAction("Recover password");
+          setMessage("This reset link is invalid. Request a new one.");
+          history.replaceState(null, "", location.pathname + location.search);
+        }
       })
       .catch(() => {});
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [changePassword]);
 
   useEffect(() => {
     if (!remaining) return;
@@ -124,7 +146,7 @@ export default function AuthPanel({
         className="form"
         onSubmit={async (event) => {
           event.preventDefault();
-          if (busy) return;
+          if (busy || (action === "Create account" && !adult)) return;
           const form = new FormData(event.currentTarget);
           const password = String(form.get("password") ?? "");
           setBusy(true);
@@ -248,12 +270,9 @@ export default function AuthPanel({
             disabled={!adult || busy}
             onClick={async () => {
               try {
-                const auth = await getAuth();
-                const result = await auth?.auth.signInWithOAuth({
-                  provider: "google",
-                  options: { redirectTo: location.origin },
-                });
-                if (result?.error) setMessage(result.error.message);
+                if (!adult || busy) return;
+                const result = await startGoogleSignIn();
+                if (result.error) setMessage(result.error.message);
               } catch {
                 setMessage("Couldn’t reach Google sign-in. Try again.");
               }

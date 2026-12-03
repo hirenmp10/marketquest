@@ -71,11 +71,6 @@ const nav = [
     ],
   },
 ] as const;
-let initialRequest: Promise<{
-  state?: State;
-  error?: string;
-  code?: string;
-}> | null = null;
 async function request(
   op: string,
   data?: unknown,
@@ -83,8 +78,16 @@ async function request(
   hosted = false,
 ) {
   const auth = hosted ? await getAuth() : null;
-  const session = auth ? (await auth.auth.getSession()).data.session : null;
-  if (hosted && !session && op === "state") return { code: "sign_in_required" };
+  const authResult = await auth?.auth.getSession();
+  if (
+    authResult?.error &&
+    (authResult.error.name === "AuthRetryableFetchError" ||
+      (authResult.error.status ?? 0) >= 500 ||
+      authResult.error.status === 429)
+  )
+    throw new Error("Authentication service unavailable");
+  const session = authResult?.data.session;
+  if (hosted && !session) return { code: "sign_in_required" };
   const res = await fetch("/api/game", {
     method: "POST",
     credentials: "same-origin",
@@ -171,9 +174,22 @@ export default function Game({
       setToast("Use the browser’s install option to add MarketQuest.");
     }
   }
+  const authGeneration = useRef(0);
+  const initialRequest = useRef<Promise<
+    Awaited<ReturnType<typeof request>>
+  > | null>(null);
+  const clearWorkspace = useCallback(() => {
+    authGeneration.current++;
+    initialRequest.current = null;
+    setState(null);
+    setSignInRequired(true);
+    setError("");
+    setToast("");
+  }, []);
   const start = useCallback(
     (key?: string) => {
-      initialRequest ??= (async () => {
+      const generation = authGeneration.current;
+      const pendingRequest = (initialRequest.current ??= (async () => {
         const response = await request("state", undefined, key, hosted);
         if (key && response.code === "preview_key_required")
           return {
@@ -194,10 +210,16 @@ export default function Game({
         }
         return response;
       })().finally(() => {
-        initialRequest = null;
-      });
-      return initialRequest
+        if (initialRequest.current === pendingRequest)
+          initialRequest.current = null;
+      }));
+      return pendingRequest
         .then((r) => {
+          if (generation !== authGeneration.current) return;
+          if (r.code === "sign_in_required") {
+            clearWorkspace();
+            return;
+          }
           setKeyRequired(r.code === "preview_key_required");
           setSignInRequired(r.code === "sign_in_required");
           if (r.state) setState(r.state);
@@ -207,16 +229,48 @@ export default function Game({
               : r.error || "Unable to open workspace",
           );
         })
-        .catch((reason: unknown) =>
+        .catch((reason: unknown) => {
+          if (generation !== authGeneration.current) return;
           setError(
             reason instanceof Error && reason.message.includes("HTTP")
               ? reason.message
               : "The workspace did not respond. Check your connection and retry.",
-          ),
-        );
+          );
+        });
     },
-    [hosted],
+    [hosted, clearWorkspace],
   );
+  useEffect(() => {
+    if (!hosted) return;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    let owner: string | undefined;
+    void getAuth()
+      .then((auth) => {
+        if (!auth || !active) return;
+        const { data } = auth.auth.onAuthStateChange((event, session) => {
+          if (event === "SIGNED_OUT") {
+            owner = undefined;
+            clearWorkspace();
+          } else if (session) {
+            const changedOwner = owner && owner !== session.user.id;
+            owner = session.user.id;
+            if (changedOwner) {
+              clearWorkspace();
+              setTimeout(() => {
+                if (active) void start();
+              }, 0);
+            }
+          }
+        });
+        unsubscribe = () => data.subscription.unsubscribe();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [hosted, clearWorkspace, start]);
   useEffect(() => {
     if (!hosted && initial !== "home") {
       const load =
@@ -277,9 +331,16 @@ export default function Game({
   const cmd: Command = (op, data) => {
     pending.current++;
     setBusy(true);
+    const generation = authGeneration.current;
     const run = queue.current.then(async () => {
       try {
+        if (generation !== authGeneration.current) return null;
         const response = await request(op, data, undefined, hosted);
+        if (generation !== authGeneration.current) return null;
+        if (response.code === "sign_in_required") {
+          clearWorkspace();
+          return null;
+        }
         if (response.error) {
           setToast(response.error);
           return null;

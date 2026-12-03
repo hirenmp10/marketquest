@@ -84,3 +84,7 @@ while checking protected workspace access and progress shared across two session
 - Android launcher version 1.1 is pinned to the permanent production origin. Android Build Tools verified its v2 and v3 debug signatures. Browser install readiness and physical installation are separate checks.
 - Hosted candidate checks passed for TLS, scheduler authorization, prepared content, idempotent retry and two independent sign-ins. The automatic Vercel clock tick is a separate observation.
 - Phase 3 passed lint, TypeScript, a production build, 42 unit/integration tests and 18 Chromium journeys. Controlled mobile dashboard LCP was 2.46 s median. The deployment guide includes screenshots and the measured configuration.
+
+## Authentication audit candidate
+
+See the [authentication audit](AUTH_AUDIT.md) for the isolated GoTrue, PostgreSQL and SMTP verification, corrections, and remaining production approval gates. The audit changes are isolated from the production release branch.

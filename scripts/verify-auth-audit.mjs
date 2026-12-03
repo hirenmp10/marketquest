@@ -1,0 +1,577 @@
+// This test writes exclusively to the loopback GoTrue/PostgreSQL/Mailpit fixture.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium, webkit, devices } from "@playwright/test";
+import postgres from "postgres";
+
+const app = "http://127.0.0.1:3193";
+const auth = "https://localhost:3196/auth/v1";
+const mail = "http://127.0.0.1:3197";
+assert.equal(
+  process.env.MQ_AUTH_AUDIT,
+  "loopback",
+  "Start the isolated fixture first",
+);
+const ca = readFileSync(process.env.NODE_EXTRA_CA_CERTS, "utf8");
+const sql = postgres(
+  "postgres://postgres:mq-fixture-local-pg@127.0.0.1:3194/marketquest_audit",
+  {
+    ssl: { ca, rejectUnauthorized: true },
+  },
+);
+const engine = process.env.MQ_ENGINE === "webkit" ? webkit : chromium;
+const browser = await engine.launch({
+  executablePath:
+    engine === chromium ? process.env.CHROMIUM_PATH || undefined : undefined,
+});
+const password = "Audit-fixture-verified-42";
+const newPassword = "Audit-fixture-recovered-43";
+const email = "learner-" + randomUUID() + "@example.test";
+const secondEmail = "learner-" + randomUUID() + "@example.test";
+const expiredEmail = "learner-" + randomUUID() + "@example.test";
+const samples = {};
+const passed = [];
+
+async function request(op, token, data) {
+  const response = await fetch(app + "/api/game", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
+    body: JSON.stringify({ op, data }),
+  });
+  return { status: response.status, body: await response.json() };
+}
+async function authCall(path, data, token) {
+  return fetch(auth + path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      apikey: "local-fixture-key",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
+    body: JSON.stringify(data),
+  });
+}
+async function messageFor(address, subject, exclude) {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const listing = await fetch(mail + "/api/v1/messages").then((r) =>
+      r.json(),
+    );
+    const match = listing.messages?.find(
+      (item) =>
+        item.ID !== exclude &&
+        item.Subject.toLowerCase().includes(subject) &&
+        item.To.some((recipient) => recipient.Address === address),
+    );
+    if (match) {
+      const item = await fetch(mail + "/api/v1/message/" + match.ID).then((r) =>
+        r.json(),
+      );
+      const url = (item.Text || item.HTML)
+        .replaceAll("&amp;", "&")
+        .match(
+          /https:\/\/localhost:3196(?:\/auth\/v1)?\/verify[^\s<>"']+/,
+        )?.[0];
+      assert.ok(
+        url && new URL(url).origin === "https://localhost:3196",
+        "Local verification link",
+      );
+      return { id: match.ID, url };
+    }
+    await delay(250);
+  }
+  throw Error("No fixture email for " + subject);
+}
+async function session(page) {
+  return page.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) =>
+      /^sb-.*-auth-token$/.test(name),
+    );
+    return key ? JSON.parse(localStorage.getItem(key)) : null;
+  });
+}
+const dashboard = (page) =>
+  page.getByRole("heading", { name: /Adventure dashboard|Welcome back/ });
+async function login(page, address, secret, timed = false) {
+  await page.goto(app);
+  await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  await page.getByLabel("Email").fill(address);
+  await page.getByLabel("Password", { exact: true }).fill(secret);
+  const before = performance.now();
+  const response = page.waitForResponse((r) =>
+    r.url().includes("grant_type=password"),
+  );
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const result = await response;
+  assert.equal(result.status(), 200);
+  if (timed) {
+    await result.finished();
+    const timing = result.request().timing().responseEnd;
+    if (timing >= 0) samples.passwordRequestMs = Math.round(timing);
+    else
+      samples.passwordResponseObservedMs = Math.round(
+        performance.now() - before,
+      );
+  }
+  await dashboard(page).waitFor();
+  if (timed)
+    samples.signInToDashboardMs = Math.round(performance.now() - before);
+}
+async function profile(token, name) {
+  const response = await request("profile", token, {
+    name,
+    level: "Beginner",
+    goal: "Build a savings habit",
+    minutes: "20",
+    reminder: "18:00",
+    remind: false,
+    zone: "Asia/Kolkata",
+    quietFrom: "21:00",
+    quietUntil: "08:00",
+    emailRemind: false,
+    topics: "",
+    adult: true,
+    share: true,
+    assessment: "skip",
+    avatar: "Compass",
+  });
+  assert.equal(response.status, 200, "Onboarding");
+  return response.body.state;
+}
+async function openDevice(options = {}) {
+  const context = await browser.newContext({
+    ...options,
+    ignoreHTTPSErrors: true,
+    serviceWorkers: "block",
+  });
+  return context.newPage();
+}
+
+try {
+  assert.equal((await request("state")).status, 401);
+  const a = await openDevice();
+  await a.addInitScript(() => {
+    window.auditPaint = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        window.auditPaint = entry.startTime;
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  });
+  await a.goto(app, { waitUntil: "networkidle" });
+  const paint = Math.round(await a.evaluate(() => window.auditPaint));
+  if (paint > 0) samples.signInLcpMs = paint;
+  await a.getByRole("button", { name: "Create account", exact: true }).click();
+  await a.getByLabel("Email").fill(email);
+  await a.getByLabel("Password", { exact: true }).fill(password);
+  const consent = a.getByRole("checkbox");
+  assert.equal(
+    await consent.evaluate((box) => box.validity.valueMissing),
+    true,
+  );
+  await consent.check();
+  await a.getByRole("button", { name: "Create account", exact: true }).click();
+  await a.getByRole("heading", { name: "Check your email" }).waitFor();
+  assert.ok(await a.getByRole("button", { name: /Resend in/ }).isDisabled());
+  const original = await messageFor(email, "confirm");
+  await a.getByRole("button", { name: "Back to sign in" }).click();
+  await a.getByLabel("Password", { exact: true }).fill(password);
+  await a.getByRole("button", { name: "Sign in", exact: true }).click();
+  await a
+    .getByRole("status")
+    .getByText(/Confirm your email/)
+    .waitFor();
+  await a.clock.install();
+  await a.clock.fastForward(62_000);
+  await delay(2200);
+  await a.getByRole("button", { name: "Resend confirmation" }).click();
+  const replacement = await messageFor(email, "confirm", original.id);
+  await a.clock.setSystemTime(new Date());
+  await a.goto(replacement.url);
+  await dashboard(a).waitFor();
+  passed.push(
+    "signup consent control, SMTP capture, unverified sign-in and confirmation resend",
+  );
+
+  const signed = await session(a);
+  const first = await request("state", signed.access_token);
+  assert.equal(first.body.state.wallet.cash, 10_000_000);
+  await profile(signed.access_token, "Audit Learner");
+  await profile(signed.access_token, "Audit Learner");
+  const initial = (await request("state", signed.access_token)).body.state;
+  assert.equal(initial.xp, 0);
+  const symbol = initial.market[0].symbol;
+  const order = await request("order", signed.access_token, {
+    symbol,
+    side: "buy",
+    kind: "market",
+    qty: 1,
+    cap: 0,
+    tick: initial.tick,
+    requestId: randomUUID(),
+  });
+  assert.equal(order.status, 200, "Order fixture");
+  const pending = await request("order", signed.access_token, {
+    symbol,
+    side: "buy",
+    kind: "limit",
+    qty: 1,
+    cap: 1,
+    tick: initial.tick,
+    requestId: randomUUID(),
+  });
+  assert.equal(pending.status, 200);
+  const pendingOrder = pending.body.state.orders.find(
+    (row) => row.status === "pending",
+  );
+  assert.ok(pendingOrder);
+  const assigned = await request("lesson", signed.access_token, initial.next);
+  assert.equal(assigned.status, 200);
+  assert.equal(assigned.body.result.correct, undefined);
+  const lessonId = assigned.body.result.id;
+  const [lesson] =
+    await sql`select body from public.lessons where id=${lessonId}`;
+  const choice = JSON.parse(lesson.body).correct;
+  assert.ok(
+    (await request("answer", signed.access_token, { id: lessonId, choice }))
+      .body.result.earned > 0,
+  );
+  assert.equal(
+    (await request("answer", signed.access_token, { id: lessonId, choice }))
+      .body.result.earned,
+    0,
+  );
+  assert.equal(
+    (
+      await request("expense", signed.access_token, {
+        category: "Food",
+        amount: 12345,
+        day: initial.today,
+        requestId: randomUUID(),
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await request("journal", signed.access_token, "Private audit scenario"))
+      .status,
+    200,
+  );
+  assert.equal(
+    (
+      await request("group", signed.access_token, {
+        action: "create",
+        value: "Private audit league",
+      })
+    ).status,
+    200,
+  );
+  const daily = await request("daily", signed.access_token);
+  assert.equal(
+    (
+      await request("gradeDaily", signed.access_token, {
+        day: daily.body.result.day,
+        picks: daily.body.result.questions.map(() => 0),
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (await request("admin", signed.access_token, { action: "list" })).status,
+    403,
+  );
+  const persisted = (await request("state", signed.access_token)).body.state;
+
+  const duplicate = await authCall("/signup", { email, password });
+  assert.ok(
+    duplicate.status === 200 ||
+      duplicate.status === 422 ||
+      duplicate.status === 429,
+  );
+  assert.equal(
+    (
+      await sql`select count(*)::int as n from auth.users where email=${email}`
+    )[0].n,
+    1,
+  );
+  const bad = await authCall("/token?grant_type=password", {
+    email,
+    password: "incorrect-password",
+  });
+  assert.equal(bad.status, 400);
+  const oldLink = await openDevice();
+  await oldLink.goto(replacement.url);
+  await oldLink
+    .getByText(/confirmation link has expired or was already used/i)
+    .waitFor();
+  assert.equal(
+    (await authCall("/signup", { email: expiredEmail, password })).status,
+    200,
+  );
+  const expired = await messageFor(expiredEmail, "confirm");
+  const [unconfirmed] =
+    await sql`update auth.users set confirmation_sent_at=now()-interval '2 hours' where email=${expiredEmail} returning id`;
+  await sql`update auth.one_time_tokens set created_at=now()-interval '2 hours' where user_id=${unconfirmed.id}`;
+  await oldLink.goto(expired.url);
+  await oldLink
+    .getByText(/confirmation link has expired or was already used/i)
+    .waitFor();
+  assert.equal(
+    (
+      await sql`select email_confirmed_at from auth.users where id=${unconfirmed.id}`
+    )[0].email_confirmed_at,
+    null,
+  );
+  passed.push(
+    "wrong password, duplicate user prevention, reused and expired confirmation links",
+  );
+
+  const pixel = await openDevice(devices["Pixel 7"]);
+  const iphone = await openDevice(devices["iPhone 13"]);
+  await Promise.all([
+    login(pixel, email, password, true),
+    login(iphone, email, password),
+  ]);
+  for (const page of [pixel, iphone]) {
+    const active = await session(page);
+    const response = await request("state", active.access_token);
+    assert.equal(response.body.state.profile.name, "Audit Learner");
+    assert.deepEqual(response.body.state.wallet, persisted.wallet);
+    assert.equal(response.body.state.xp, persisted.xp);
+    assert.deepEqual(response.body.state.orders, persisted.orders);
+    assert.deepEqual(response.body.state.completed, persisted.completed);
+    assert.deepEqual(response.body.state.badges, persisted.badges);
+    assert.deepEqual(
+      response.body.state.profile.preferences,
+      persisted.profile.preferences,
+    );
+    assert.deepEqual(response.body.state.expenses, persisted.expenses);
+    assert.deepEqual(response.body.state.journals, persisted.journals);
+    assert.deepEqual(response.body.state.groups, persisted.groups);
+    assert.deepEqual(
+      (await request("daily", active.access_token)).body.result.result,
+      (await request("daily", signed.access_token)).body.result.result,
+    );
+  }
+  assert.equal(
+    (
+      await sql`select count(*)::int as n from public.wallets where owner=${signed.user.id}`
+    )[0].n,
+    1,
+  );
+  passed.push(
+    "concurrent device sessions, synchronized account data and one wallet",
+  );
+
+  const second = await authCall("/signup", { email: secondEmail, password });
+  assert.equal(second.status, 200);
+  const secondLink = await messageFor(secondEmail, "confirm");
+  assert.equal(
+    (await fetch(secondLink.url, { redirect: "manual" })).status,
+    303,
+  );
+  const other = await openDevice();
+  const otherSimultaneous = await openDevice();
+  await Promise.all([
+    login(other, secondEmail, password),
+    login(otherSimultaneous, secondEmail, password),
+  ]);
+  const otherSession = await session(other);
+  const stranger = await request("state", otherSession.access_token);
+  assert.equal(stranger.body.state.wallet.cash, 10_000_000);
+  assert.equal(
+    (
+      await sql`select count(*)::int as n from public.wallets where owner=${otherSession.user.id}`
+    )[0].n,
+    1,
+  );
+  for (const field of ["orders", "completed", "expenses", "journals", "groups"])
+    assert.deepEqual(stranger.body.state[field], []);
+  assert.equal(stranger.body.state.xp, 0);
+  assert.ok(
+    (await request("cancel", otherSession.access_token, pendingOrder.id))
+      .status >= 400,
+  );
+  assert.equal(
+    (
+      await request("answer", otherSession.access_token, {
+        id: lessonId,
+        choice,
+      })
+    ).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request(
+        "removeExpense",
+        otherSession.access_token,
+        persisted.expenses[0].id,
+      )
+    ).status,
+    200,
+  );
+  const stillPrivate = (await request("state", signed.access_token)).body.state;
+  assert.deepEqual(stillPrivate.expenses, persisted.expenses);
+  assert.equal(
+    stillPrivate.orders.find((row) => row.id === pendingOrder.id).status,
+    "pending",
+  );
+  assert.equal(
+    (await request("cancel", signed.access_token, pendingOrder.id)).status,
+    200,
+  );
+  passed.push(
+    "concurrent first use creates one wallet, and another account cannot access private records",
+  );
+
+  const reopened = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    storageState: await iphone.context().storageState(),
+  });
+  const savedSessionPage = await reopened.newPage();
+  let newPasswordRequests = 0;
+  savedSessionPage.on("request", (call) => {
+    if (call.url().includes("grant_type=password")) newPasswordRequests++;
+  });
+  const restoreBegan = performance.now();
+  await savedSessionPage.goto(app);
+  await dashboard(savedSessionPage).waitFor();
+  samples.rememberedSessionMs = Math.round(performance.now() - restoreBegan);
+  assert.equal(newPasswordRequests, 0);
+  assert.equal((await session(savedSessionPage)).user.id, signed.user.id);
+  await reopened.close();
+  passed.push("remembered session restores without sending credentials again");
+
+  await pixel.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) =>
+      /^sb-.*-auth-token$/.test(name),
+    );
+    const value = JSON.parse(localStorage.getItem(key));
+    value.expires_at = Math.floor(Date.now() / 1000) - 1;
+    localStorage.setItem(key, JSON.stringify(value));
+  });
+  const refreshBegan = performance.now();
+  const refreshing = pixel.waitForResponse((r) =>
+    r.url().includes("grant_type=refresh_token"),
+  );
+  await pixel.reload();
+  const refreshed = await refreshing;
+  assert.equal(refreshed.status(), 200);
+  const refreshObserved = Math.round(performance.now() - refreshBegan);
+  await refreshed.finished();
+  const refreshDuration = refreshed.request().timing().responseEnd;
+  if (refreshDuration >= 0)
+    samples.refreshRequestMs = Math.round(refreshDuration);
+  samples.reloadToRefreshResponseMs = refreshObserved;
+  await dashboard(pixel).waitFor();
+  samples.reloadToDashboardMs = Math.round(performance.now() - refreshBegan);
+  assert.equal((await session(pixel)).user.id, signed.user.id);
+  await pixel.route("**/api/game", (route) =>
+    route.continue({
+      headers: {
+        ...route.request().headers(),
+        authorization: "Bearer expired.invalid.token",
+      },
+    }),
+  );
+  await pixel.getByRole("link", { name: "Market", exact: true }).last().click();
+  await pixel.getByRole("button", { name: "Refresh quotes" }).click();
+  await pixel.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  passed.push("automatic refresh and active API rejection clears workspace");
+
+  await iphone.goto(app + "/profile");
+  const signOut = iphone.getByRole("button", { name: "Sign out", exact: true });
+  await signOut.waitFor();
+  const signOutStarted = performance.now();
+  const logout = iphone.waitForResponse((r) => r.url().includes("/logout"));
+  await signOut.click();
+  const logoutResponse = await logout;
+  assert.ok(logoutResponse.ok());
+  await logoutResponse.finished();
+  const logoutDuration = logoutResponse.request().timing().responseEnd;
+  if (logoutDuration >= 0) samples.logoutRequestMs = Math.round(logoutDuration);
+  else
+    samples.logoutResponseObservedMs = Math.round(
+      performance.now() - signOutStarted,
+    );
+  await iphone.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+  const originalSession = await session(a);
+  assert.equal(
+    (await request("state", originalSession.access_token)).status,
+    200,
+  );
+  passed.push(
+    "logout revokes this device while another session remains signed in",
+  );
+
+  await iphone.getByRole("button", { name: "Forgot password?" }).click();
+  await iphone.getByLabel("Email").fill(email);
+  await iphone.getByRole("button", { name: "Send reset link" }).click();
+  await iphone.getByText(/If an account exists/).waitFor();
+  const recovery = await messageFor(email, "reset");
+  await iphone.goto(recovery.url);
+  await iphone
+    .getByRole("heading", { name: "Set your new password" })
+    .waitFor();
+  await iphone.getByLabel("New password", { exact: true }).fill(newPassword);
+  await iphone
+    .getByRole("button", { name: "Set new password", exact: true })
+    .click();
+  await iphone.getByRole("button", { name: "Sign out", exact: true }).waitFor();
+  assert.equal(
+    (await authCall("/token?grant_type=password", { email, password })).status,
+    400,
+  );
+  const replay = await openDevice();
+  await replay.goto(recovery.url);
+  await replay
+    .getByText(/reset link has expired or was already used/i)
+    .waitFor();
+  const invalid = await openDevice();
+  await invalid.goto(
+    app +
+      "/profile#access_token=invalid&refresh_token=invalid&expires_in=3600&token_type=bearer&type=recovery",
+  );
+  await invalid
+    .getByText("This reset link is invalid. Request a new one.")
+    .waitFor();
+  passed.push(
+    "real recovery email, password reset, reused and invalid recovery link",
+  );
+
+  const deletion = await openDevice();
+  await login(deletion, email, newPassword);
+  await deletion.goto(app + "/profile");
+  await deletion
+    .getByRole("button", { name: "Delete account", exact: true })
+    .click();
+  await deletion.getByLabel("Deletion confirmation").fill("DELETE");
+  await deletion.getByRole("button", { name: "Permanently delete" }).click();
+  await deletion
+    .getByRole("heading", { name: "Sign in", exact: true })
+    .waitFor();
+  assert.equal(
+    (
+      await sql`select count(*)::int as n from auth.users where email=${email}`
+    )[0].n,
+    0,
+  );
+  assert.equal(
+    (
+      await sql`select count(*)::int as n from public.wallets where owner=${signed.user.id}`
+    )[0].n,
+    0,
+  );
+  assert.equal((await request("state", otherSession.access_token)).status, 200);
+  passed.push(
+    "hosted account deletion removes Auth identity and wallet and preserves the other account",
+  );
+} finally {
+  console.log(JSON.stringify({ passed, samples }, null, 2));
+  await browser.close();
+  await sql.end();
+}

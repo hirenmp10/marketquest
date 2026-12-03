@@ -32,6 +32,16 @@ export async function hostedId(req: NextRequest) {
   const { data, error } = await createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   }).auth.getUser(token);
+  if (
+    error &&
+    (error.name === "AuthRetryableFetchError" ||
+      (error.status ?? 0) >= 500 ||
+      error.status === 429)
+  )
+    throw new DomainError(
+      "Sign-in service is temporarily unavailable. Try again.",
+      503,
+    );
   if (error || !data.user)
     throw new DomainError("Your session expired. Sign in again.", 401);
   return data.user.id;
