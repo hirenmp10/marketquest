@@ -1,4 +1,5 @@
 "use client";
+import { independentGameResults } from "@/lib/game-operations";
 import { useLearningReminders } from "./useLearningReminders";
 import {
   useRef,
@@ -36,13 +37,21 @@ import {
 import { Context, type Command } from "./shared";
 import { titles, views, type View } from "./navigation";
 import type { State } from "@/lib/state";
-import Home from "./Home";
 import Link from "next/link";
-import { auth } from "./auth";
+import {
+  getAuth,
+  hasAuthConfig,
+  isRecoverySession,
+  openedRecoveryLink,
+} from "./auth";
+import Home from "./Home";
 import AuthPanel from "./AuthPanel";
-const Academy = lazy(() => import("./Academy")),
-  Exchange = lazy(() => import("./Exchange")),
-  More = lazy(() => import("./More"));
+const loadAcademy = () => import("./Academy");
+const loadExchange = () => import("./Exchange");
+const loadMore = () => import("./More");
+const Academy = lazy(loadAcademy),
+  Exchange = lazy(loadExchange),
+  More = lazy(loadMore);
 const nav = [
   {
     label: "Workspace",
@@ -67,8 +76,15 @@ let initialRequest: Promise<{
   error?: string;
   code?: string;
 }> | null = null;
-async function request(op: string, data?: unknown, previewKey?: string) {
+async function request(
+  op: string,
+  data?: unknown,
+  previewKey?: string,
+  hosted = false,
+) {
+  const auth = hosted ? await getAuth() : null;
   const session = auth ? (await auth.auth.getSession()).data.session : null;
+  if (hosted && !session && op === "state") return { code: "sign_in_required" };
   const res = await fetch("/api/game", {
     method: "POST",
     credentials: "same-origin",
@@ -79,64 +95,101 @@ async function request(op: string, data?: unknown, previewKey?: string) {
       ...(previewKey ? { "x-marketquest-preview-key": previewKey } : {}),
       ...(session ? { Authorization: "Bearer " + session.access_token } : {}),
     },
-    body: JSON.stringify({ op, data }),
+    body: JSON.stringify({
+      op,
+      data,
+      resultOnly: independentGameResults.has(op) || undefined,
+    }),
   });
   if (!res.headers.get("content-type")?.includes("application/json"))
     throw new Error(
       "The server returned an unreadable response (HTTP " + res.status + ").",
     );
-  return res.json();
+  const result = await res.json();
+  if (hosted && res.status === 401 && !result.code)
+    result.code = "sign_in_required";
+  return result;
 }
-export default function Game({ initial }: { initial: View }) {
+export default function Game({
+  initial,
+  hosted,
+}: {
+  initial: View;
+  hosted: boolean;
+}) {
   const [v, setView] = useState(initial),
     [s, setState] = useState<State | null>(null),
     [error, setError] = useState(""),
+    [signInRequired, setSignInRequired] = useState(false),
     [keyRequired, setKeyRequired] = useState(false),
     [toast, setToast] = useState(""),
     [busy, setBusy] = useState(false),
     [mobile, setMobile] = useState(false),
     [offline, setOffline] = useState(false),
     [theme, setTheme] = useState("dark");
-  const start = useCallback((key?: string) => {
-    initialRequest ??= (async () => {
-      const response = await request("state", undefined, key);
-      if (key && response.code === "preview_key_required")
-        return {
-          ...response,
-          error:
-            "That preview key was not accepted. Check the key and try again.",
-        };
-      if (key && response.state) {
-        // Confirm that this browser retained the HttpOnly session cookie.
-        const resumed = await request("state");
-        if (resumed.code === "preview_key_required")
+  const start = useCallback(
+    (key?: string) => {
+      initialRequest ??= (async () => {
+        const response = await request("state", undefined, key, hosted);
+        if (key && response.code === "preview_key_required")
           return {
+            ...response,
             error:
-              "The browser could not save the preview session cookie. Allow cookies for this preview and retry.",
-            code: resumed.code,
+              "That preview key was not accepted. Check the key and try again.",
           };
-        return resumed;
-      }
-      return response;
-    })().finally(() => {
-      initialRequest = null;
-    });
-    initialRequest
-      .then((r) => {
-        setKeyRequired(r.code === "preview_key_required");
-        if (r.state) setState(r.state);
-        else setError(r.error || "Unable to open workspace");
-      })
-      .catch((reason: unknown) =>
-        setError(
-          reason instanceof Error && reason.message.includes("HTTP")
-            ? reason.message
-            : "The workspace did not respond. Check your connection and retry.",
-        ),
-      );
-  }, []);
+        if (key && response.state) {
+          // Confirm that this browser retained the HttpOnly session cookie.
+          const resumed = await request("state");
+          if (resumed.code === "preview_key_required")
+            return {
+              error:
+                "The browser could not save the preview session cookie. Allow cookies for this preview and retry.",
+              code: resumed.code,
+            };
+          return resumed;
+        }
+        return response;
+      })().finally(() => {
+        initialRequest = null;
+      });
+      return initialRequest
+        .then((r) => {
+          setKeyRequired(r.code === "preview_key_required");
+          setSignInRequired(r.code === "sign_in_required");
+          if (r.state) setState(r.state);
+          setError(
+            r.state || r.code === "sign_in_required"
+              ? ""
+              : r.error || "Unable to open workspace",
+          );
+        })
+        .catch((reason: unknown) =>
+          setError(
+            reason instanceof Error && reason.message.includes("HTTP")
+              ? reason.message
+              : "The workspace did not respond. Check your connection and retry.",
+          ),
+        );
+    },
+    [hosted],
+  );
   useEffect(() => {
-    start();
+    if (!hosted && initial !== "home") {
+      const load =
+        initial === "learn"
+          ? loadAcademy
+          : initial === "market" || initial === "portfolio"
+            ? loadExchange
+            : loadMore;
+      void load().catch(() => {});
+    }
+    if (!hosted || !openedRecoveryLink) start();
+    else
+      void isRecoverySession()
+        .then((recovery) => {
+          if (!recovery) start();
+        })
+        .catch(() => start());
     let t = "dark";
     try {
       t = localStorage.getItem("mq-theme") || "dark";
@@ -163,7 +216,7 @@ export default function Game({ initial }: { initial: View }) {
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
     };
-  }, [start]);
+  }, [hosted, initial, start]);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(""), 4800);
@@ -182,7 +235,7 @@ export default function Game({ initial }: { initial: View }) {
     setBusy(true);
     const run = queue.current.then(async () => {
       try {
-        const response = await request(op, data);
+        const response = await request(op, data, undefined, hosted);
         if (response.error) {
           setToast(response.error);
           return null;
@@ -234,6 +287,51 @@ export default function Game({ initial }: { initial: View }) {
       {v === p && <i />}
     </a>
   );
+  if (hosted && hasAuthConfig && !s) {
+    return (
+      <main className="signin-page">
+        <section className="signin-intro" aria-labelledby="welcome-title">
+          <div className="signin-intro-copy">
+            <h2 id="welcome-title">
+              Get better
+              <br />
+              with money.
+            </h2>
+            <p>
+              Learn one skill, try it in a fictional market, and come back
+              tomorrow for a new challenge.
+            </p>
+          </div>
+          <div className="signin-island" aria-hidden="true" />
+        </section>
+        <section className="signin-card" aria-label="MarketQuest account">
+          <div className="brand">
+            <span className="brandmark">
+              <Compass size={27} strokeWidth={2.2} />
+            </span>
+            <span>
+              Market<span>Quest</span>
+            </span>
+          </div>
+          <AuthPanel
+            onDone={() => {
+              setSignInRequired(false);
+              setError("");
+              return start();
+            }}
+          />
+          {!signInRequired && error && (
+            <div className="signin-retry">
+              <p role="alert">{error}</p>
+              <button type="button" onClick={() => start()}>
+                Retry connection
+              </button>
+            </div>
+          )}
+        </section>
+      </main>
+    );
+  }
   return (
     <div className="shell">
       <a className="skip" href="#main">
@@ -335,7 +433,17 @@ export default function Game({ initial }: { initial: View }) {
               value={{ s, go, cmd, notify: setToast, busy, message: toast }}
             >
               <Suspense
-                fallback={<div className="loading">Opening workspace…</div>}
+                fallback={
+                  <div
+                    className="route-skeleton"
+                    role="status"
+                    aria-label={"Opening " + titles[v]}
+                  >
+                    <div />
+                    <div />
+                    <div />
+                  </div>
+                }
               >
                 {v === "home" ? (
                   <Home />
@@ -378,7 +486,6 @@ export default function Game({ initial }: { initial: View }) {
                 </form>
               ) : (
                 <>
-                  {auth && <AuthPanel onDone={start} />}
                   <button onClick={() => start()}>Retry connection</button>
                 </>
               )}

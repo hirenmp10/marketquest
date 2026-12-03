@@ -192,6 +192,14 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
       </>
     );
   }
+  const bars = c.bars.slice(-range);
+  const event = marketEvent(s.tick, s.eventMinutes);
+  const earnings = fictionalEarnings(c, s.tick, s.eventMinutes);
+  const quoteTime = new Intl.DateTimeFormat("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date(s.tick * 60_000));
   return (
     <>
       <PageHead
@@ -254,29 +262,33 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
               {line ? "Candles" : "Line"}
             </button>
           </div>
-          <Chart bars={c.bars.slice(-range)} line={line} />
-          <small>Simulated tick {s.tick} · Fictional sector scenario</small>
+          <Chart bars={bars} line={line} />
+          <div className="chart-reading">
+            <span>
+              Low <b>{money(Math.min(...bars.map((bar) => bar.low)), 2)}</b>
+            </span>
+            <span>
+              High <b>{money(Math.max(...bars.map((bar) => bar.high)), 2)}</b>
+            </span>
+            <small>Simulated quote · {quoteTime} IST</small>
+          </div>
         </section>
         <Trading key={c.symbol} c={c} />
       </div>
       <section className="panel feature">
         <div className="cardhead">
           <TrendingUp size={17} />
-          <h2>{marketEvent(s.tick, s.eventMinutes)[0]}</h2>
+          <h2>{event[0]}</h2>
           <Chip tone="neutral">Fictional news</Chip>
         </div>
-        <p>{marketEvent(s.tick, s.eventMinutes)[1]}</p>
+        <p>{event[1]}</p>
         <details className="financials">
           <summary>{c.name} · simulated financials</summary>
           <p>
-            Training scenario · Annual revenue{" "}
-            {money(fictionalEarnings(c, s.tick, s.eventMinutes).revenue)}.
-            Illustrative operating costs{" "}
-            {money(fictionalEarnings(c, s.tick, s.eventMinutes).costs)}.
-            Operating profit{" "}
-            {money(fictionalEarnings(c, s.tick, s.eventMinutes).profit)}.
-            Compare the operating margin with a scenario where costs rise while
-            revenue stays flat.
+            Training scenario · Annual revenue {money(earnings.revenue)}.
+            Illustrative operating costs {money(earnings.costs)}. Operating
+            profit {money(earnings.profit)}. Compare the operating margin with a
+            scenario where costs rise while revenue stays flat.
           </p>
         </details>
       </section>

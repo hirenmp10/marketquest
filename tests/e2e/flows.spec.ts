@@ -179,3 +179,31 @@ test("secondary workflows fit a phone and expose text headings", async ({
     ).toBe(true);
   }
 });
+
+test("standalone daily and mentor results avoid resending workspace state", async ({
+  request,
+}) => {
+  const start = await request.post("/api/game", { data: { op: "state" } });
+  expect(start.ok()).toBe(true);
+  for (const [op, data] of [
+    ["daily", undefined],
+    [
+      "mentor",
+      {
+        question: "What is compound interest?",
+        style: "Beginner",
+        context: false,
+      },
+    ],
+  ] as const) {
+    const response = await request.post("/api/game", {
+      data: { op, data, resultOnly: true },
+    });
+    expect(response.ok()).toBe(true);
+    const body = await response.json();
+    expect(body.result.source).toMatch(/Offline/);
+    expect(body.state).toBeNull();
+  }
+  const legacy = await request.post("/api/game", { data: { op: "daily" } });
+  expect((await legacy.json()).state.wallet.cash).toBe(10_000_000);
+});

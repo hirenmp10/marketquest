@@ -91,7 +91,11 @@ export default function Home() {
               : "Adventure dashboard"}
             <span className="h-dot">.</span>
           </h1>
-          <p>Your learning journey and virtual markets, in one place.</p>
+          <p>
+            {s.profile.onboarded
+              ? "Ready for your next money challenge?"
+              : "Start with one lesson, then put it into practice."}
+          </p>
         </div>
         <div className="datebox">
           <span className="date-dot" />
@@ -119,9 +123,40 @@ export default function Home() {
           </button>
         </div>
         <Island index={world.id - 1} className="hero-art" />
-        <span className="map-coordinate">
-          <Compass size={11} /> MQ · {String(world.id).padStart(2, "0")}
+        <div className="hero-progress">
+          <progress
+            aria-label="Current world progress"
+            max={world.topics.length}
+            value={done}
+          />
+          <span>
+            {done} / {world.topics.length} skills
+          </span>
+        </div>
+      </section>
+      <section className="today-strip" aria-label="Your next activity">
+        <span className="today-emblem">
+          <Target size={22} />
         </span>
+        <div>
+          <h2>
+            {s.profile.onboarded
+              ? "Your daily challenge"
+              : "Set your learning goal"}
+          </h2>
+          <p>
+            {s.profile.onboarded
+              ? "Practise, review, and apply one money skill."
+              : "Choose what you want to learn and how much time you have."}
+          </p>
+        </div>
+        <button
+          className="secondary"
+          onClick={() => go(s.profile.onboarded ? "quests" : "profile")}
+        >
+          {s.profile.onboarded ? "Open quests" : "Set up profile"}{" "}
+          <ArrowRight size={16} />
+        </button>
       </section>
       <div className="stats">
         {stats.map((a) => (

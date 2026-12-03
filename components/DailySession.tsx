@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { Compass, Timer } from "lucide-react";
 import { useGame, Chip } from "./shared";
 import { objectives } from "@/lib/curriculum";
 import type { DailySession as Session } from "@/lib/daily";
@@ -9,8 +10,11 @@ export default function DailySession() {
     [picks, choose] = useState<number[]>([]);
   if (!session)
     return (
-      <section className="panel feature">
-        <h2>Today’s learning session</h2>
+      <section className="panel feature daily-feature">
+        <div className="daily-feature-heading">
+          <Compass size={25} aria-hidden="true" />
+          <h2>Today’s learning session</h2>
+        </div>
         <p>
           Practise a financial decision and check your understanding. Your
           session is saved across visits.
@@ -39,7 +43,9 @@ export default function DailySession() {
           : "Daily practice"}{" "}
         · {session.day}
       </h2>
-      <small>{session.minutes} minutes</small>
+      <small className="session-time">
+        <Timer size={15} /> {session.minutes} minutes
+      </small>
       <h3>{objectives.find((o) => o.id === session.objective)?.title}</h3>
       <p>{session.lesson}</p>
       <button

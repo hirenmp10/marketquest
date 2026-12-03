@@ -76,6 +76,9 @@ export default function Academy() {
       </div>
       <div className="worlds">
         {worlds.map((w) => {
+          const complete = w.topics.filter((_, index) =>
+            s.completed.includes(w.id + "-" + (index + 1)),
+          ).length;
           const active = w.id === next.world,
             open = w.id <= next.world,
             detail = w.id === expanded;
@@ -94,6 +97,13 @@ export default function Academy() {
                   <small>WORLD {String(w.id).padStart(2, "0")}</small>
                   <b>{w.name}</b>
                   <span>{w.description}</span>
+                  {open && (
+                    <progress
+                      aria-label={w.name + " skills completed"}
+                      max={w.topics.length}
+                      value={complete}
+                    />
+                  )}
                 </span>
                 {!open ? <LockKeyhole size={16} /> : <ChevronDown size={17} />}
               </button>

@@ -1,105 +1,308 @@
 "use client";
+
 import { useEffect, useState } from "react";
-import { auth } from "./auth";
-export default function AuthPanel({ onDone }: { onDone: () => void }) {
-  const [action, set] = useState("Sign in"),
-    [msg, note] = useState(""),
-    [email, setEmail] = useState(""),
-    [pass, password] = useState(""),
-    [adult, age] = useState(false);
+import { getAuth, isRecoverySession } from "./auth";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
+
+type Action =
+  "Sign in" | "Create account" | "Recover password" | "Set new password";
+
+const headings: Record<Action, string> = {
+  "Sign in": "Sign in",
+  "Create account": "Create your account",
+  "Recover password": "Reset your password",
+  "Set new password": "Set your new password",
+};
+
+export default function AuthPanel({
+  onDone,
+  changePassword = false,
+}: {
+  onDone: () => void | Promise<void>;
+  changePassword?: boolean;
+}) {
+  const [action, setAction] = useState<Action>(
+    changePassword ? "Set new password" : "Sign in",
+  );
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [adult, setAdult] = useState(false);
+  const [email, setEmail] = useState("");
+  const [revealed, setRevealed] = useState(false);
+  const [confirmationEmail, setConfirmationEmail] = useState("");
+  const [nextResend, setNextResend] = useState(0);
+  const [clock, setClock] = useState(0);
+  const remaining = Math.max(0, Math.ceil((nextResend - clock) / 1000));
+  const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_ENABLED === "true";
+
   useEffect(() => {
-    const sub = auth?.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY") set("Set new password");
-    });
-    return () => sub?.data.subscription.unsubscribe();
+    let mounted = true;
+    void isRecoverySession()
+      .then((active) => {
+        if (active && mounted) setAction("Set new password");
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
   }, []);
-  if (!auth) return null;
-  return (
-    <form
-      className="form"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (!auth) return;
-        const result =
-          action === "Sign in"
-            ? await auth.auth.signInWithPassword({ email, password: pass })
-            : action === "Create account"
-              ? await auth.auth.signUp({ email, password: pass })
-              : action === "Recover password"
-                ? await auth.auth.resetPasswordForEmail(email, {
-                    redirectTo: location.origin + "/profile",
-                  })
-                : await auth.auth.updateUser({ password: pass });
-        if (result.error) note(result.error.message);
-        else if (action === "Sign in" || action === "Set new password")
-          onDone();
-        else note("Check your email to continue.");
-      }}
-    >
-      <label>
-        Account action
-        <select value={action} onChange={(e) => set(e.target.value)}>
-          {[
-            "Sign in",
-            "Create account",
-            "Recover password",
-            "Set new password",
-          ].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </label>
-      {action !== "Set new password" && (
-        <label>
-          Email
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-      )}
-      {action !== "Recover password" && (
-        <label>
-          Password
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={pass}
-            onChange={(e) => password(e.target.value)}
-          />
-        </label>
-      )}
-      {(action === "Create account" ||
-        process.env.NEXT_PUBLIC_GOOGLE_ENABLED === "true") && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={adult}
-            required={action === "Create account"}
-            onChange={(e) => age(e.target.checked)}
-          />
-          I am 18 or older and consent to storing my learning account.
-        </label>
-      )}
-      <button className="primary">{action}</button>
-      {process.env.NEXT_PUBLIC_GOOGLE_ENABLED === "true" && (
+
+  useEffect(() => {
+    if (!remaining) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [remaining]);
+
+  function waitToResend(seconds: number) {
+    const now = Date.now();
+    setClock(now);
+    setNextResend(now + seconds * 1000);
+  }
+
+  function switchTo(next: Action) {
+    setMessage("");
+    setAction(next);
+    setRevealed(false);
+  }
+
+  async function resend() {
+    if (busy || remaining || !confirmationEmail) return;
+    setBusy(true);
+    try {
+      const auth = await getAuth();
+      if (!auth) throw new Error("Missing authentication configuration");
+      const { error } = await auth.auth.resend({
+        type: "signup",
+        email: confirmationEmail,
+        options: { emailRedirectTo: location.origin },
+      });
+      if (error) {
+        const seconds = Number(error.message.match(/(\d+) seconds?/i)?.[1]);
+        if (seconds > 0) waitToResend(seconds);
+        setMessage(error.message);
+      } else {
+        waitToResend(60);
+        setMessage(
+          "Confirmation email requested again. Check your inbox and spam folder.",
+        );
+      }
+    } catch {
+      setMessage("Couldn’t reach the sign-in service. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (confirmationEmail && action === "Create account") {
+    return (
+      <div className="confirmation-panel">
+        <MailCheck size={30} aria-hidden="true" />
+        <h1>Check your email</h1>
+        <p>
+          Open the confirmation link sent to{" "}
+          <strong>{confirmationEmail}</strong>, then sign in.
+        </p>
         <button
+          className="primary"
           type="button"
-          disabled={!adult}
-          onClick={() =>
-            auth?.auth.signInWithOAuth({
-              provider: "google",
-              options: { redirectTo: location.origin },
-            })
-          }
+          onClick={() => switchTo("Sign in")}
         >
-          Continue with Google
+          Back to sign in
         </button>
-      )}
-      <p role="status">{msg}</p>
-    </form>
+        <button type="button" disabled={busy || remaining > 0} onClick={resend}>
+          {remaining ? "Resend in " + remaining + "s" : "Resend confirmation"}
+        </button>
+        {message && <p role="status">{message}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {!changePassword && <h1>{headings[action]}</h1>}
+      <form
+        className="form"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          if (busy) return;
+          const form = new FormData(event.currentTarget);
+          const password = String(form.get("password") ?? "");
+          setBusy(true);
+          setMessage("");
+          try {
+            const auth = await getAuth();
+            if (!auth) throw new Error("Missing authentication configuration");
+            const result =
+              action === "Sign in"
+                ? await auth.auth.signInWithPassword({ email, password })
+                : action === "Create account"
+                  ? await auth.auth.signUp({
+                      email,
+                      password,
+                      options: { emailRedirectTo: location.origin },
+                    })
+                  : action === "Recover password"
+                    ? await auth.auth.resetPasswordForEmail(email, {
+                        redirectTo: location.origin + "/profile",
+                      })
+                    : await auth.auth.updateUser({ password });
+            if (result.error) {
+              if (result.error.code === "email_not_confirmed")
+                setConfirmationEmail(email);
+              const seconds = Number(
+                result.error.message.match(/(\d+) seconds?/i)?.[1],
+              );
+              if (action === "Create account" && seconds > 0) {
+                setConfirmationEmail(email);
+                waitToResend(seconds);
+              }
+              setMessage(
+                result.error.code === "email_not_confirmed"
+                  ? "Confirm your email using the link in your inbox before signing in."
+                  : result.error.code === "invalid_credentials"
+                    ? "That email and password didn’t match. Try again or reset your password."
+                    : result.error.message,
+              );
+            } else if (action === "Sign in" || action === "Set new password") {
+              await onDone();
+            } else if (action === "Create account") {
+              setConfirmationEmail(email);
+              waitToResend(60);
+            } else {
+              setMessage(
+                "If an account exists for this email, check your inbox for a reset link.",
+              );
+            }
+          } catch {
+            setMessage("Couldn’t reach the sign-in service. Try again.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {action !== "Set new password" && (
+          <label>
+            Email
+            <input
+              type="email"
+              name="email"
+              autoComplete="username"
+              required
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setConfirmationEmail("");
+              }}
+            />
+          </label>
+        )}
+        {action !== "Recover password" && (
+          <div className="password-field">
+            <label htmlFor="account-password">
+              {action === "Set new password" ? "New password" : "Password"}
+            </label>
+            <div className="password-input">
+              <input
+                id="account-password"
+                key={action}
+                type={revealed ? "text" : "password"}
+                name="password"
+                required
+                minLength={action === "Sign in" ? undefined : 8}
+                autoComplete={
+                  action === "Sign in" ? "current-password" : "new-password"
+                }
+              />
+              <button
+                type="button"
+                aria-label={revealed ? "Hide password" : "Show password"}
+                onClick={() => setRevealed(!revealed)}
+              >
+                {revealed ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+          </div>
+        )}
+        {(action === "Create account" ||
+          (action === "Sign in" && googleEnabled)) && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={adult}
+              required={action === "Create account"}
+              onChange={(event) => setAdult(event.target.checked)}
+            />
+            I am 18 or older and consent to storing my learning account.
+          </label>
+        )}
+        <button className="primary" disabled={busy}>
+          {busy
+            ? "Please wait…"
+            : action === "Recover password"
+              ? "Send reset link"
+              : action}
+        </button>
+        {action === "Sign in" && googleEnabled && (
+          <button
+            type="button"
+            disabled={!adult || busy}
+            onClick={async () => {
+              try {
+                const auth = await getAuth();
+                const result = await auth?.auth.signInWithOAuth({
+                  provider: "google",
+                  options: { redirectTo: location.origin },
+                });
+                if (result?.error) setMessage(result.error.message);
+              } catch {
+                setMessage("Couldn’t reach Google sign-in. Try again.");
+              }
+            }}
+          >
+            Continue with Google
+          </button>
+        )}
+        {message && <p role="status">{message}</p>}
+        {confirmationEmail && action === "Sign in" && message && (
+          <button
+            type="button"
+            disabled={busy || remaining > 0}
+            onClick={resend}
+          >
+            {remaining ? "Resend in " + remaining + "s" : "Resend confirmation"}
+          </button>
+        )}
+      </form>
+      <div className="signin-actions">
+        {action === "Sign in" ? (
+          <>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => switchTo("Create account")}
+            >
+              Create account
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => switchTo("Recover password")}
+            >
+              Forgot password?
+            </button>
+          </>
+        ) : (
+          action !== "Set new password" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => switchTo("Sign in")}
+            >
+              Back to sign in
+            </button>
+          )
+        )}
+      </div>
+    </>
   );
 }

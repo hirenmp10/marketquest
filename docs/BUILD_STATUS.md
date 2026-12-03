@@ -60,3 +60,9 @@ The credential-free demo runs on Node 24 with SQLite. The production build serve
 4. Complete the operator, privacy, age eligibility, financial education and content reviews before opening public registration. An active browser session can show opted-in reminders. Closed-tab delivery requires configured email.
 
 The next release task is a staging acceptance run with two real test accounts. No repository changes are needed to use the local demo.
+
+## Hosted sign-in and workspace startup
+
+- The hosted sign-in page has separate sign-in, registration, and password recovery actions. Signed-out browsers do not request workspace state. The dashboard loads only when needed, and the initial state request skips its empty action transaction.
+- Local Chromium checks at 390 and 1440 pixels verified sign-in, registration and recovery navigation with no signed-out workspace requests.
+- Vercel production logs recorded warm workspace requests of roughly 10 to 38 seconds before the regional change. Production functions are configured for Tokyo to match the existing Supabase region. Compare post-deployment authenticated request durations once traffic is available.

@@ -40,6 +40,11 @@ function local() {
   shared.mqLocal = db;
   return db;
 }
+function hostedSsl() {
+  const ca = process.env.MQ_RUNTIME_SUPABASE_CA;
+  return ca ? { ca, rejectUnauthorized: true } : ("verify-full" as const);
+}
+
 export async function transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
   if (mode() === "hosted") {
     if (!process.env.DATABASE_URL)
@@ -47,7 +52,8 @@ export async function transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
     const pool = (shared.mqPg ??= postgres(process.env.DATABASE_URL, {
       max: 3,
       prepare: false,
-      ssl: "verify-full",
+      ssl: hostedSsl(),
+      connect_timeout: 10,
       types: {
         safeInt8: { to: 20, from: [20], serialize: String, parse: Number },
       },

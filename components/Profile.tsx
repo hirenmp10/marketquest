@@ -1,9 +1,9 @@
 "use client";
 import { explorerAvatars, avatarXp } from "@/lib/curriculum";
 import { useState } from "react";
-import { Moon, Sun, Save, ShieldCheck } from "lucide-react";
+import { Download, Moon, Sun, Save, ShieldCheck } from "lucide-react";
 import { useGame, PageHead, Dialog, Chip } from "./shared";
-import { auth } from "./auth";
+import { getAuth } from "./auth";
 import AuthPanel from "./AuthPanel";
 export default function Profile({
   theme,
@@ -254,14 +254,36 @@ export default function Profile({
             </button>
           </section>
           <section className="panel feature">
+            <details className="install-guide">
+              <summary>
+                <Download size={17} /> Install MarketQuest
+              </summary>
+              <p>
+                <strong>Android:</strong> In Chrome, open the browser menu and
+                select Install app or Add to Home screen.
+              </p>
+              <p>
+                <strong>iPhone:</strong> In Safari, tap Share, then Add to Home
+                Screen.
+              </p>
+              {s.mode === "hosted" && (
+                <p>
+                  Sign in with the same account on another device to pick up
+                  your progress.
+                </p>
+              )}
+            </details>
+          </section>
+          <section className="panel feature">
             <h2>
               <ShieldCheck size={17} /> Account controls
             </h2>
             {s.mode === "hosted" && (
               <>
-                <AuthPanel onDone={() => location.reload()} />
+                <AuthPanel changePassword onDone={() => location.reload()} />
                 <button
                   onClick={async () => {
+                    const auth = await getAuth();
                     await auth?.auth.signOut();
                     location.reload();
                   }}
@@ -296,6 +318,7 @@ export default function Profile({
             disabled={confirm !== "DELETE" || busy}
             onClick={async () => {
               if (await cmd("delete", confirm)) {
+                const auth = await getAuth();
                 await auth?.auth.signOut();
                 location.reload();
               }

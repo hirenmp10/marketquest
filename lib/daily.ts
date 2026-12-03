@@ -156,13 +156,18 @@ async function generate(
   );
   const selection = companies.filter((c) => !recentCompanies.has(c.symbol));
   const company = selection[seed % selection.length];
+  const preferredExercise: Record<string, Coach["exercise"]> = {
+    "Manage my allowance": "budget",
+    "Build a savings habit": "reserve",
+    "Learn business basics": "margin",
+  };
+  const preferred = preferredExercise[prefs.goal || ""];
+  const exerciseKind =
+    preferred && seed % 3 !== 0
+      ? preferred
+      : (["margin", "reserve", "budget"] as const)[seed % 3];
   const questions = [
-    exercise(
-      (["margin", "reserve", "budget"] as const)[seed % 3],
-      2 + (seed % 11),
-      50 + (seed % 950),
-      seed,
-    ),
+    exercise(exerciseKind, 2 + (seed % 11), 50 + (seed % 950), seed),
   ];
   const count = weekly ? 4 : Number(prefs.minutes || 20) >= 30 ? 2 : 1;
   const choices = [...new Set([review, next.id, ...completed])];

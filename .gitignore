@@ -10,3 +10,5 @@ next-env.d.ts
 android/build/
 *.keystore
 *.apk
+
+/.deploy/

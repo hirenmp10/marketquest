@@ -65,10 +65,21 @@ export default function Quests() {
       <DailySession />
       <div className="dashboard-grid">
         <section className="panel feature">
-          <h2>Daily objectives</h2>
+          <div className="quest-progress">
+            <h2>Daily objectives</h2>
+            <span>
+              {items.filter((quest) => quest.done).length} of {items.length}{" "}
+              complete
+            </span>
+          </div>
+          <progress
+            aria-label="Daily objectives completed"
+            max={items.length}
+            value={items.filter((quest) => quest.done).length}
+          />
           {items.map((q, i) => (
             <button
-              className="quickrow"
+              className={"quickrow quest-row" + (q.done ? " quest-done" : "")}
               key={q.name}
               onClick={() => {
                 if (i === 0 || i === 1)

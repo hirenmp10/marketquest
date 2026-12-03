@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { existsSync, readFileSync } from "node:fs";
 const preview = process.env.APP_MODE === "preview";
 const assetPath = "/marketquest-assets";
 const authUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -19,6 +20,20 @@ const config: NextConfig = {
     ];
   },
   poweredByHeader: false,
+  webpack(config, { isServer, webpack }) {
+    if (isServer) {
+      const certificatePath = ".deploy/supabase-ca.pem";
+      const certificate = existsSync(certificatePath)
+        ? readFileSync(certificatePath, "utf8")
+        : "";
+      config.plugins.push(
+        new webpack.DefinePlugin({
+          "process.env.MQ_RUNTIME_SUPABASE_CA": JSON.stringify(certificate),
+        }),
+      );
+    }
+    return config;
+  },
   devIndicators: false,
   serverExternalPackages: ["postgres"],
   async headers() {

@@ -27,6 +27,19 @@ jobs:
           path: test-results/
           retention-days: 5
 
+      - name: Smoke-test the public production release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/release/phase-2'
+        env:
+          MQ_LIVE_ORIGIN: https://marketquest-two.vercel.app
+        run: node scripts/verify-public.mjs
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/release/phase-2'
+        with:
+          name: public-production-check
+          path: test-results/public/
+          if-no-files-found: ignore
+          retention-days: 5
+
   iphone-webkit:
     runs-on: macos-15
     timeout-minutes: 20

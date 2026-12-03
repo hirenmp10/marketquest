@@ -1,3 +1,4 @@
+import { independentGameResults } from "@/lib/game-operations";
 import { prepareDaily, gradeDaily } from "@/lib/daily";
 import { observations } from "@/lib/observations";
 import { getHeadlines } from "@/lib/news";
@@ -246,28 +247,44 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
           context: z.boolean(),
         })
         .parse(data);
-      const state = await snapshot(tx, id);
-      const o = objectives.find((o) => o.id === state.next)!;
-      const largest = [...state.wallet.holdings].sort(
-        (a, b) => b.basis - a.basis,
-      )[0];
+      let topic = "Needs and wants";
+      let mastery: string[] = [];
+      let portfolio = "Portfolio context is off.";
+      if (p.context) {
+        const [lessons, scores, [holding]] = await Promise.all([
+          tx.rows<{ event: string }>(
+            "SELECT event FROM xp WHERE owner=? AND event LIKE 'lesson/%'",
+            [id],
+          ),
+          tx.rows<{ objective: string }>(
+            "SELECT objective FROM mastery WHERE owner=? AND score<2",
+            [id],
+          ),
+          tx.rows<{ symbol: string }>(
+            "SELECT symbol FROM holdings WHERE owner=? AND qty>0 ORDER BY basis DESC,symbol LIMIT 1",
+            [id],
+          ),
+        ]);
+        const completed = new Set(
+          lessons.map((lesson) => lesson.event.slice(7)),
+        );
+        topic = (
+          objectives.find((objective) => !completed.has(objective.id)) ??
+          objectives.at(-1)!
+        ).title;
+        mastery = scores.flatMap((score) => {
+          const objective = objectives.find(
+            (item) => item.id === score.objective,
+          );
+          return objective ? [objective.title] : [];
+        });
+        portfolio = holding
+          ? "Your largest holding by cost is " + holding.symbol + "."
+          : "Your virtual portfolio is all cash.";
+      }
       return {
         source: "Offline reference mentor",
-        text: mentorReply(
-          p.question,
-          p.style,
-          p.context ? o.title : "Needs and wants",
-          p.context
-            ? state.mastery
-                .filter((x) => x.score < 2)
-                .map((m) => objectives.find((o) => o.id === m.objective)!.title)
-            : [],
-          p.context
-            ? largest
-              ? "Your largest holding by cost is " + largest.symbol + "."
-              : "Your virtual portfolio is all cash."
-            : "Portfolio context is off.",
-        ),
+        text: mentorReply(p.question, p.style, topic, mastery, portfolio),
       };
     }
     case "admin":
@@ -294,8 +311,12 @@ export async function POST(req: NextRequest) {
       throw new DomainError("Invalid request origin", 403);
     if (!req.headers.get("content-type")?.startsWith("application/json"))
       throw new DomainError("JSON required", 415);
-    const { op, data } = z
-      .object({ op: short, data: z.unknown().optional() })
+    const { op, data, resultOnly } = z
+      .object({
+        op: short,
+        data: z.unknown().optional(),
+        resultOnly: z.boolean().optional(),
+      })
       .parse(await readCommand(req));
     const verified = await hostedId(req);
     const preview = mode() === "preview";
@@ -328,7 +349,10 @@ export async function POST(req: NextRequest) {
       ).auth.admin.deleteUser(verified);
       if (error) throw new DomainError("Deletion could not be completed", 503);
     }
-    let result: unknown = await transaction((tx) => action(tx, id, op, data));
+    let result: unknown =
+      op === "state" || (op !== "mentor" && independentGameResults.has(op))
+        ? null
+        : await transaction((tx) => action(tx, id, op, data));
     if (op === "daily") result = await prepareDaily(id);
     if (op === "news") result = await getHeadlines();
     if (op === "observations")
@@ -369,7 +393,9 @@ export async function POST(req: NextRequest) {
       result = { ...(result as object), preparation };
     }
     const state =
-      op === "delete" ? null : await transaction((tx) => snapshot(tx, id));
+      op === "delete" || (resultOnly && independentGameResults.has(op))
+        ? null
+        : await transaction((tx) => snapshot(tx, id));
     const res = NextResponse.json(
       { result, state },
       { headers: { "Cache-Control": "private, no-store" } },

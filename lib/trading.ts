@@ -74,20 +74,19 @@ function execution(c: Company, t: number, side: string, rules: Rules) {
     price * (1 + ((side === "buy" ? 1 : -1) * rules.slippage) / 10000),
   );
 }
-export async function book(tx: Tx, owner: string) {
-  const rules = await marketRules(tx);
-  const [w] = await tx.rows<Wallet>(
-    "SELECT cash,realized FROM wallets WHERE owner=?",
-    [owner],
-  );
-  const holdings = await tx.rows<Holding>(
-    "SELECT symbol,qty,basis FROM holdings WHERE owner=? AND qty>0",
-    [owner],
-  );
-  const pending = await tx.rows<Order>(
-    "SELECT * FROM orders WHERE owner=? AND status='pending' ORDER BY tick,id",
-    [owner],
-  );
+export async function book(tx: Tx, owner: string, savedRules?: Rules) {
+  const rules = savedRules ?? (await marketRules(tx));
+  const [[w], holdings, pending] = await Promise.all([
+    tx.rows<Wallet>("SELECT cash,realized FROM wallets WHERE owner=?", [owner]),
+    tx.rows<Holding>(
+      "SELECT symbol,qty,basis FROM holdings WHERE owner=? AND qty>0",
+      [owner],
+    ),
+    tx.rows<Order>(
+      "SELECT * FROM orders WHERE owner=? AND status='pending' ORDER BY tick,id",
+      [owner],
+    ),
+  ]);
   const reserved = pending
     .filter((o) => o.side === "buy")
     .reduce((s, o) => s + o.qty * o.cap + fee(o.qty * o.cap, rules.fee), 0);
@@ -136,12 +135,17 @@ async function fill(
     [price, cost, t, o.id],
   );
 }
-export async function settle(tx: Tx, owner: string, t = tickNow()) {
+export async function settle(
+  tx: Tx,
+  owner: string,
+  t = tickNow(),
+  savedRules?: Rules,
+) {
   const pending = await tx.rows<Order & { last_tick: number | null }>(
     "SELECT o.*,c.last_tick FROM orders o LEFT JOIN order_checks c ON c.order_id=o.id WHERE o.owner=? AND o.status='pending' ORDER BY o.tick,o.id",
     [owner],
   );
-  const rules = await marketRules(tx);
+  const rules = savedRules ?? (await marketRules(tx));
   const matches: { order: Order; price: number; tick: number }[] = [];
   for (const o of pending) {
     const c = companies.find((x) => x.symbol === o.symbol)!;

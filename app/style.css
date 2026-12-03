@@ -1662,3 +1662,265 @@ legend {
     padding-right: max(12px, env(safe-area-inset-right));
   }
 }
+
+.signin-page {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+.signin-card {
+  width: min(100%, 29rem);
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: var(--panel);
+}
+.signin-card .brand {
+  padding: 0;
+  margin: 0 0 1.75rem;
+}
+.signin-card h1 {
+  margin: 0 0 1.5rem;
+  font-size: clamp(1.8rem, 6vw, 2.35rem);
+  line-height: 1.1;
+}
+.signin-card .form {
+  width: 100%;
+  max-width: none;
+}
+.signin-card .form .check {
+  display: flex;
+}
+.signin-card .form .primary {
+  width: 100%;
+}
+.signin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-block: 1rem 1.25rem;
+}
+.signin-actions button {
+  background: transparent;
+}
+.signin-retry {
+  margin-bottom: 1rem;
+}
+
+.signin-page {
+  grid-template-columns: minmax(0, 1.2fr) minmax(20rem, 1fr);
+  gap: clamp(1.5rem, 6vw, 7rem);
+  max-width: 82rem;
+  align-content: center;
+}
+.signin-intro {
+  width: 100%;
+  min-height: 34rem;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid #31594f;
+  border-radius: 2rem;
+  background: radial-gradient(ellipse at 70% 68%, #286758, transparent 65%), #102825;
+  color: #f4fff9;
+}
+.signin-intro-copy {
+  position: relative;
+  z-index: 1;
+  padding: clamp(2rem, 5vw, 4.5rem);
+}
+.signin-intro h2 {
+  margin: 0 0 1rem;
+  font: 700 clamp(3.2rem, 6vw, 6rem)/.94 var(--display);
+  letter-spacing: -.07em;
+}
+.signin-intro p {
+  max-width: 24rem;
+  margin: 0;
+  color: #c6e1d5;
+  font-size: clamp(.95rem, 1.6vw, 1.15rem);
+}
+.signin-island {
+  position: absolute;
+  inset: 39% -10% -13% 20%;
+  background: url("/art/explorer.webp") center bottom / contain no-repeat;
+}
+.signin-card {
+  box-shadow: 0 1.5rem 5rem var(--shadow);
+}
+.signin-card .brand { height: auto; }
+.signin-card input,
+.signin-card button { min-height: 44px; }
+.password-field {
+  display: grid;
+  gap: 6px;
+}
+.password-input {
+  position: relative;
+}
+.password-input input {
+  width: 100%;
+  padding-inline-end: 3.5rem;
+}
+.password-input button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  background: transparent;
+  border: 0;
+}
+.confirmation-panel {
+  display: grid;
+  gap: .9rem;
+  overflow-wrap: anywhere;
+}
+.confirmation-panel > svg { color: var(--mint); }
+.confirmation-panel h1,
+.confirmation-panel p { margin: 0; }
+.confirmation-panel p { color: var(--muted); }
+.route-skeleton {
+  display: grid;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+.route-skeleton > div {
+  min-height: 5rem;
+  border-radius: 1rem;
+  background: var(--panel);
+}
+.route-skeleton > div:first-child {
+  width: min(18rem, 65%);
+  min-height: 2.6rem;
+}
+.route-skeleton > div:nth-child(2) { min-height: 13rem; }
+.hero-progress {
+  position: absolute;
+  inset: auto 1.25rem 1rem auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  color: #d9f2e5;
+  font-size: .76rem;
+}
+.hero-progress progress { width: 5rem; }
+.today-strip {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  margin-block: .85rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--panel);
+}
+.today-strip h2 { margin: 0; font-size: 1.05rem; }
+.today-strip p { margin: .2rem 0 0; color: var(--muted); }
+.today-emblem {
+  display: grid;
+  place-items: center;
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: .8rem;
+  background: var(--soft);
+  color: var(--gold);
+}
+.today-strip .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 44px;
+}
+.worldhead progress {
+  display: block;
+  width: min(8rem, 100%);
+  margin-top: .55rem;
+}
+.world.sel {
+  border-color: var(--mint);
+  border-inline-start-width: .25rem;
+}
+.worldbody {
+  position: relative;
+}
+.worldbody .lessonrow {
+  min-height: 44px;
+}
+.quest-progress,
+.daily-feature-heading,
+.session-time {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+.quest-progress { justify-content: space-between; }
+.quest-progress span { color: var(--muted); }
+.quest-done > svg:last-child { color: var(--mint); }
+.daily-feature {
+  border-color: color-mix(in srgb, var(--mint) 42%, var(--line));
+  background: linear-gradient(105deg, color-mix(in srgb, var(--mint) 9%, var(--panel)), var(--panel) 72%);
+}
+.daily-feature-heading > svg { color: var(--mint); }
+.daily-feature-heading h2 { margin: 0; }
+@media (max-width: 760px) {
+  .signin-page {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    max-width: 32rem;
+  }
+  .signin-intro {
+    min-height: 0;
+    border-radius: 1.25rem;
+  }
+  .signin-intro-copy {
+    padding: 1.25rem 5.25rem 1.25rem 1.25rem;
+  }
+  .signin-intro h2 {
+    font-size: clamp(1.7rem, 7vw, 2.5rem);
+    margin-bottom: .6rem;
+  }
+  .signin-intro p { font-size: .8rem; }
+  .signin-island {
+    inset: auto -5% 0 72%;
+    height: 90%;
+  }
+  .signin-card { width: 100%; }
+}
+@media (max-width: 580px) {
+  .hero-text { width: 100%; padding: 1rem 33% 2.8rem 1rem; }
+  .hero-art {
+    width: 35%;
+    right: 0;
+    top: 22%;
+    height: 63%;
+  }
+  .hero-progress { inset: auto auto .75rem 1rem; }
+  .hero .primary { min-height: 44px; }
+  .today-strip { grid-template-columns: auto 1fr; padding: .9rem; gap: .65rem; }
+  .today-strip .secondary { grid-column: 2; justify-self: start; }
+  .chart svg text { font-size: 15px; }
+}
+.install-guide summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.install-guide summary svg { vertical-align: middle; margin-inline: .25rem; color: var(--mint); }
+.install-guide p { color: var(--muted); }
+.chart-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem 1rem;
+  color: var(--muted);
+}
+.chart-reading b { color: var(--text); }
+.chart-reading small { margin-inline-start: auto; }
+@media (max-width: 580px) {
+  .charttools .tabs button,
+  .charttools > button { min-height: 44px; }
+  .chart-reading small { flex-basis: 100%; }
+}
