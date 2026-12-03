@@ -66,3 +66,11 @@ The next release task is a staging acceptance run with two real test accounts. N
 - The hosted sign-in page has separate sign-in, registration, and password recovery actions. Signed-out browsers do not request workspace state. The dashboard loads only when needed, and the initial state request skips its empty action transaction.
 - Local Chromium checks at 390 and 1440 pixels verified sign-in, registration and recovery navigation with no signed-out workspace requests.
 - Vercel production logs recorded warm workspace requests of roughly 10 to 38 seconds before the regional change. Production functions are configured for Tokyo to match the existing Supabase region. Compare post-deployment authenticated request durations once traffic is available.
+
+## Product quality overhaul
+
+The [product quality review](PRODUCT_QUALITY.md) contains the browser coverage matrix,
+before-and-after screenshots, performance measurements and release limitations.
+The deployed Supabase CA trust configuration and Tokyo function placement are defined
+in source. The optional hosted release probe isolates and removes a temporary learner
+while checking protected workspace access and progress shared across two sessions.
