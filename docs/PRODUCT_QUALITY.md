@@ -25,19 +25,19 @@ The local dashboard measurements use the production build with an isolated SQLit
 | Workspace response time | 179 ms | 171 ms |
 | Cumulative Layout Shift | 0.057 | 0.057 |
 
-The dashboard still exceeds the 2.5 s LCP target in this lab profile. These figures do not represent field Core Web Vitals.
+The dashboard still exceeds the 2.5 s LCP target in this lab profile. The public signed-out page measured 1.71 s LCP in a separate throttled Pixel run and issued no workspace API calls. These figures do not represent field Core Web Vitals. [Public browser run](https://github.com/hirenmp10/marketquest/actions/runs/47049911646)
 
 A separate Vercel build-runner experiment used the real Supabase connection and 16 read-only statements, three repeats per variant. Median elapsed time was 2,654 ms serial and 444 ms pipelined. This measures database round-trip overhead from the build runner, not the request latency users see in Tokyo. Production state now batches independent reads, reuses the market rules within the transaction, and shares only the current minute’s deterministic public quotes. The daily plan, mentor, news and observation requests can return just their own results.
 
 ## Verification
 
-Local lint, type checking, the production build, 41 unit and integration tests, and 16 Chromium end-to-end tests passed.
+Local lint, type checking, the production build, 41 unit and integration tests, and 16 Chromium end-to-end tests passed. GitHub Actions also passed the public Chromium smoke test and the iPhone WebKit suite on macOS.
 
 | Journey | Evidence |
 | --- | --- |
 | Landing, sign-in, signup, recovery and session retention | Hosted UI automation with isolated network fixtures at desktop, Pixel 7 and iPhone 13 dimensions. Includes password visibility, confirmation cooldown, explicit resend, reset request, and signed-in reload. A recovery callback regression verifies that the password form remains visible until the replacement password is saved. |
 | Real Auth confirmation, password reset and sign-in | Production Supabase accepted signup verification, refreshed a session, verified recovery, rejected the old password and accepted the new one. The isolated test user was removed. Admin-generated links exercised token verification without sending test email. |
-| Onboarding, dashboard, Academy, lessons and quizzes | Browser suite exercised profile setup, lesson attempts and XP, daily quizzes, reload persistence and learning navigation. |
+| Onboarding, dashboard, Academy, lessons and quizzes | Browser suite exercised profile setup, lesson attempts and XP, daily quizzes, reload persistence and learning navigation. The built hosted release also checked that quiz progress, XP and profile settings persisted across two independent Supabase sign-ins. It removed the temporary learner after testing. |
 | Market simulator, portfolio and Finance lab | Browser suite exercised buy, sell, insufficient funds, limit-order cancellation, expense persistence and compound interest. Existing unit and PostgreSQL policy suites also ran. |
 | Mentor, quests, private leagues and settings | Browser suite exercised mentor replies, quiz progress, league invitation and revocation, consent, account deletion and protected admin access. |
 | Responsive layouts | All 12 workspace routes were loaded at desktop, Pixel 7 and iPhone 13 dimensions before and after. No horizontal document overflow or uncaught page errors were observed. |
