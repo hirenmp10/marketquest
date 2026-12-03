@@ -97,9 +97,17 @@ async function session(page) {
 const dashboard = (page) =>
   page.getByRole("heading", { name: /Adventure dashboard|Welcome back/ });
 async function login(page, address, secret, timed = false) {
-  await page.goto(app);
+  await page.goto(app, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
-  await page.getByLabel("Email").fill(address);
+  assert.equal(await page.locator("form").getAttribute("method"), "post");
+  if (timed) {
+    // A password manager can populate the DOM without a React change event.
+    await page.getByLabel("Email").evaluate((input, value) => {
+      input.value = value;
+    }, address);
+  } else {
+    await page.getByLabel("Email").fill(address);
+  }
   await page.getByLabel("Password", { exact: true }).fill(secret);
   const before = performance.now();
   const response = page.waitForResponse((r) =>

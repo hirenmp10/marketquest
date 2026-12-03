@@ -144,11 +144,14 @@ export default function AuthPanel({
       {!changePassword && <h1>{headings[action]}</h1>}
       <form
         className="form"
+        method="post"
         onSubmit={async (event) => {
           event.preventDefault();
           if (busy || (action === "Create account" && !adult)) return;
           const form = new FormData(event.currentTarget);
           const password = String(form.get("password") ?? "");
+          const address = String(form.get("email") ?? "").trim();
+          if (action !== "Set new password") setEmail(address);
           setBusy(true);
           setMessage("");
           try {
@@ -156,26 +159,29 @@ export default function AuthPanel({
             if (!auth) throw new Error("Missing authentication configuration");
             const result =
               action === "Sign in"
-                ? await auth.auth.signInWithPassword({ email, password })
+                ? await auth.auth.signInWithPassword({
+                    email: address,
+                    password,
+                  })
                 : action === "Create account"
                   ? await auth.auth.signUp({
-                      email,
+                      email: address,
                       password,
                       options: { emailRedirectTo: location.origin },
                     })
                   : action === "Recover password"
-                    ? await auth.auth.resetPasswordForEmail(email, {
+                    ? await auth.auth.resetPasswordForEmail(address, {
                         redirectTo: location.origin + "/profile",
                       })
                     : await auth.auth.updateUser({ password });
             if (result.error) {
               if (result.error.code === "email_not_confirmed")
-                setConfirmationEmail(email);
+                setConfirmationEmail(address);
               const seconds = Number(
                 result.error.message.match(/(\d+) seconds?/i)?.[1],
               );
               if (action === "Create account" && seconds > 0) {
-                setConfirmationEmail(email);
+                setConfirmationEmail(address);
                 waitToResend(seconds);
               }
               setMessage(
@@ -188,7 +194,7 @@ export default function AuthPanel({
             } else if (action === "Sign in" || action === "Set new password") {
               await onDone();
             } else if (action === "Create account") {
-              setConfirmationEmail(email);
+              setConfirmationEmail(address);
               waitToResend(60);
             } else {
               setMessage(
