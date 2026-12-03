@@ -35,7 +35,7 @@ Local lint, type checking, the production build, 41 unit and integration tests, 
 
 | Journey | Evidence |
 | --- | --- |
-| Landing, sign-in, signup, recovery and session retention | Hosted UI automation with isolated network fixtures at desktop, Pixel 7 and iPhone 13 dimensions. Includes password visibility, confirmation cooldown, explicit resend, reset request, and signed-in reload. |
+| Landing, sign-in, signup, recovery and session retention | Hosted UI automation with isolated network fixtures at desktop, Pixel 7 and iPhone 13 dimensions. Includes password visibility, confirmation cooldown, explicit resend, reset request, and signed-in reload. A recovery callback regression verifies that the password form remains visible until the replacement password is saved. |
 | Real Auth confirmation, password reset and sign-in | Production Supabase accepted signup verification, refreshed a session, verified recovery, rejected the old password and accepted the new one. The isolated test user was removed. Admin-generated links exercised token verification without sending test email. |
 | Onboarding, dashboard, Academy, lessons and quizzes | Browser suite exercised profile setup, lesson attempts and XP, daily quizzes, reload persistence and learning navigation. |
 | Market simulator, portfolio and Finance lab | Browser suite exercised buy, sell, insufficient funds, limit-order cancellation, expense persistence and compound interest. Existing unit and PostgreSQL policy suites also ran. |
@@ -45,7 +45,7 @@ Local lint, type checking, the production build, 41 unit and integration tests, 
 
 ## Changes
 
-- Gave sign-in, account creation, confirmation and recovery clear screens and controls, with a visibility toggle, cooldown and retry handling. The account entry screen loads without workspace navigation.
+- Gave sign-in, account creation, confirmation and recovery clear screens and controls, with a visibility toggle, cooldown and retry handling. Fixed a timing race where the restored session could open the workspace before the new-password form. The account entry screen loads without workspace navigation.
 - Added an illustrated entry page, world progress, daily practice and onboarding shortcuts, clearer map progress, readable simulator price ranges, larger mobile chart controls and installation instructions.
 - Deferred the browser auth SDK, removed empty database transactions, and eliminated redundant account snapshots. Old clients can still request a full snapshot with daily or mentor results.
 - Used targeted mentor context queries only when the learner opts in. Grouped independent reads without changing mutation serialization, grading, position math or market prices.

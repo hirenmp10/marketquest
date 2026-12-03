@@ -76,6 +76,69 @@ try {
     results.push({ device, ...metrics, workspaceRequests });
     await context.close();
   }
+
+  // Intercept the provider and workspace API so this browser regression never
+  // touches a real account or transmits the fixture session token.
+  const recoveryContext = await browser.newContext({
+    ...devices["iPhone 13"],
+    serviceWorkers: "block",
+  });
+  const recovery = await recoveryContext.newPage();
+  const fixtureUser = { id: "fixture", aud: "authenticated" };
+  const token = [
+    "eyJhbGciOiJIUzI1NiJ9",
+    Buffer.from(
+      JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 }),
+    ).toString("base64url"),
+    "fixture",
+  ].join(".");
+  let passwordUpdates = 0;
+  let restoredWorkspaces = 0;
+  await recovery.route("**/auth/v1/user", (route) => {
+    if (route.request().method() === "PUT") passwordUpdates++;
+    return route.fulfill({ json: fixtureUser });
+  });
+  await recovery.route("**/api/game", (route) => {
+    restoredWorkspaces++;
+    assert.equal(route.request().headers().authorization, "Bearer " + token);
+    return route.fulfill({
+      status: 503,
+      json: { error: "Fixture workspace response" },
+    });
+  });
+  const reset = new URL("/profile", origin);
+  reset.hash = new URLSearchParams({
+    access_token: token,
+    refresh_token: "fixture",
+    expires_in: "3600",
+    token_type: "bearer",
+    type: "recovery",
+  }).toString();
+  await recovery.goto(reset.href);
+  await recovery
+    .getByRole("heading", { name: "Set your new password" })
+    .waitFor();
+  assert.equal(
+    restoredWorkspaces,
+    0,
+    "Recovery must stay on the password form",
+  );
+  await recovery
+    .getByLabel("New password", { exact: true })
+    .fill("new-fixture-password");
+  await recovery
+    .getByRole("button", { name: "Set new password", exact: true })
+    .click();
+  await recovery
+    .getByRole("alert")
+    .getByText("Fixture workspace response")
+    .waitFor();
+  assert.equal(passwordUpdates, 1);
+  assert.equal(restoredWorkspaces, 1);
+  await recoveryContext.close();
+  console.log(
+    "Recovery callback kept the browser on password reset until saving.",
+  );
 } finally {
   await browser.close();
   await writeFile(
