@@ -43,3 +43,11 @@ RBI publishes an RSS feed, and its copyright policy places conditions on reprodu
 - **Android Chrome** — Open the permanent URL, then use **Profile & settings → Install MarketQuest** when the browser offers installation. Chrome also offers **Install app** or **Add to Home screen** from its menu.
 - **iPhone Safari** — Open the permanent URL, tap **Share → Add to Home Screen**, enable **Open as Web App** when shown, then add it. Sign into the same account in the installed browser app.
 - **Optional Android launcher** — [Download the version 1.1 debug APK](../android/downloads/MarketQuest-Android-debug.apk). This Android 7+ test launcher opens the permanent HTTPS URL in the browser. It uses the previous debug signing key and does not depend on a preview. Its SHA-256 is `670a7a7d93511b191ecf4851e953071b3f66582a2f29934429f2e114fe972f46`. No app-store publication. Chromium and iPhone WebKit cover the browser behavior. Physical installation requires a device.
+
+## Release evidence
+
+- [Desktop dashboard](phase3/desktop.webp) · [iPhone-size daily session](phase3/mobile-daily.webp). These screenshots use a synthetic browser account.
+- In five isolated Chromium Pixel 7 runs using 75 ms latency, 1.6 Mb/s downloads and a 4× CPU slowdown, median dashboard LCP moved from **2.71 s** to **2.46 s**. JavaScript stayed at **155 KiB** and CLS at **0.057**. The interface uses system body text and keeps the existing display font. The result is a lab measurement.
+- An observed offline session for a beginner with a savings goal allocated 20 minutes and covered needs versus wants, then asked what reserve covers eight months of ₹201 monthly essentials. The server computes ₹1,608. Its simulated market challenge compared Luma Energy's chart range. A separate optional activity asked whether recovering sales improve cash flow when customers pay later.
+- Lint, type checking, a production build, 42 unit/integration tests and 18 Chromium journeys passed. The hosted build validated TLS, rejected an unauthenticated scheduler request, prepared daily content and produced zero duplicate preparations on retry. Two independent sign-ins verified persisted quiz results. The test account was deleted.
+- Production provider usage had zero recorded attempts before release. No live AI lesson was generated. No services were purchased, and paid usage remains disabled.

@@ -242,6 +242,6 @@ test("install action only appears when the browser offers installation", async (
   });
   await button.click();
   await expect(
-    page.getByText("MarketQuest is open as an installed app."),
+    page.getByText("MarketQuest is installed on this device."),
   ).toBeVisible();
 });

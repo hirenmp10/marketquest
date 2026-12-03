@@ -82,3 +82,5 @@ while checking protected workspace access and progress shared across two session
 - The release adds a separate Gemini free-tier gate, adult-audience confirmation, per-user and global request ceilings, and explicit per-message mentor cloud consent. Provider keys and paid generation remain disabled in production until authorized.
 - Daily preparation has a source-controlled Vercel Hobby schedule and an authenticated job record. Local tests prepare the next local date, retry without duplicates, and preserve the previous graded result.
 - Android launcher version 1.1 is pinned to the permanent production origin. Android Build Tools verified its v2 and v3 debug signatures. Browser install readiness and physical installation are separate checks.
+- Hosted candidate checks passed for TLS, scheduler authorization, prepared content, idempotent retry and two independent sign-ins. The automatic Vercel clock tick is a separate observation.
+- Phase 3 passed lint, TypeScript, a production build, 42 unit/integration tests and 18 Chromium journeys. Controlled mobile dashboard LCP was 2.46 s median. The deployment guide includes screenshots and the measured configuration.

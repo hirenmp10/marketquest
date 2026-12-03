@@ -255,7 +255,7 @@ export default function Profile({
           </section>
           <section className="panel feature">
             {installed ? (
-              <p>MarketQuest is open as an installed app.</p>
+              <p>MarketQuest is installed on this device.</p>
             ) : (
               installApp && (
                 <button className="primary" onClick={installApp}>
