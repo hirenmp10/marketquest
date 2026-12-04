@@ -168,9 +168,9 @@ export default function Home() {
           <ArrowRight size={16} />
         </button>
       </section>
-      <div className="stats" data-tour-anchor="progress">
-        {stats.map((a) => (
-          <div className="stat panel" key={a.title}>
+      <div className="stats">
+        {stats.map((a, index) => (
+          <div className="stat panel" key={a.title} data-tour-anchor={index === 0 ? "progress" : undefined}>
             <div className="stathead">
               <span className={"icon-tile " + a.tone}>
                 <a.icon size={17} />

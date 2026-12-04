@@ -239,7 +239,14 @@ try {
   await resumed.getByText("Step 3 of 16", { exact: true }).waitFor();
   await guideDevice.locator(".tour-spotlight").waitFor();
   await capture(guideDevice, "03-phone-resumed-dashboard");
-  await resumed.getByRole("button", { name: "Back" }).click();
+  await resumed.getByRole("button", { name: "Next", exact: true }).click();
+  await guideDevice.waitForURL("**/learn");
+  await guideDevice.locator('.bottomnav [data-tour-nav="learn"][aria-current="page"]').waitFor();
+  await guideDevice.locator(".tour-spotlight").waitFor();
+  await capture(guideDevice, "03b-phone-academy");
+  await resumed.getByRole("button", { name: "Back", exact: true }).click();
+  await resumed.getByText("Step 3 of 16", { exact: true }).waitFor();
+  await resumed.getByRole("button", { name: "Back", exact: true }).click();
   assert.equal(await resumed.getByLabel("Daily learning time").inputValue(), "10");
   assert.equal(await resumed.getByLabel("Investing").isChecked(), true);
   await resumed.getByRole("button", { name: "Skip tour" }).click();
@@ -259,6 +266,15 @@ try {
   for (const [index, name] of captures.entries()) {
     await tour.getByText("Step " + (index + 3) + " of 16", { exact: true }).waitFor();
     await a.locator(".tour-spotlight").waitFor();
+    if (index === 0 && screenshotDir) {
+      const viewport = a.viewportSize();
+      await a.setViewportSize({ width: 1280, height: 650 });
+      const brand = await a.locator(".rail > .brand").boundingBox();
+      const rail = await a.locator(".rail").boundingBox();
+      assert.ok(brand && rail && brand.x >= rail.x && brand.x + brand.width <= rail.x + rail.width);
+      await capture(a, "04b-compact-desktop-sidebar");
+      await a.setViewportSize(viewport);
+    }
     await capture(a, name);
     await tour.getByRole("button", { name: index === captures.length - 1 ? "Finish" : "Next", exact: true }).click();
   }

@@ -62,7 +62,7 @@ export default function Academy() {
         title="Learning atlas"
         sub="Explore twelve worlds of money skills at your own pace."
       />
-      <div className="academy-summary panel">
+      <div className="academy-summary panel" data-tour-anchor="worlds">
         <span className="icon-tile mint">
           <BookOpen />
         </span>
@@ -74,7 +74,7 @@ export default function Academy() {
         </div>
         <Chip>World {next.world} of 12</Chip>
       </div>
-      <div className="worlds" data-tour-anchor="worlds">
+      <div className="worlds">
         {worlds.map((w) => {
           const complete = w.topics.filter((_, index) =>
             s.completed.includes(w.id + "-" + (index + 1)),

@@ -2021,3 +2021,11 @@ legend {
   .tour-spotlight { transition: none; }
 }
 .tour-resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; margin-bottom: 1rem; padding: .8rem 1rem; }
+.tour-island .island { aspect-ratio: 1; }
+.tour-card h2[tabindex="-1"]:focus { outline: none; }
+@media (max-height: 800px) {
+  .railnav { padding-top: .35rem; }
+  .railnav .navitem { padding-block: .42rem; margin-block: .15rem; }
+  .railnav .navlabel { padding-block: .55rem .35rem; }
+  .railnav > div + div { margin-top: .55rem; }
+}
