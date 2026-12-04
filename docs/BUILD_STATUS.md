@@ -88,3 +88,9 @@ while checking protected workspace access and progress shared across two session
 ## Authentication audit candidate
 
 See the [authentication audit](AUTH_AUDIT.md) for the isolated GoTrue, PostgreSQL and SMTP verification, corrections, and remaining production approval gates. The audit changes are isolated from the production release branch.
+
+### Google admission pilot
+
+`supabase/operations/auth-admission.sql` is an opt-in operator script for an isolated Supabase pilot. Install it and select `public.mq_before_user_created` in Authentication → Hooks → Before User Created before allowing new pilot accounts. Record adult eligibility and consent to the applicable privacy notice privately before adding a learner. Revoke or reapprove entries when applicable. The hook covers new Auth users. Existing account sign-in and automatic Google identity linking follow separate provider paths and require dedicated pilot checks. Keep Google disabled in production pending live acceptance checks and an approved admission policy for those paths.
+
+Google's Testing audience can exempt basic OpenID Connect scopes from its test-user list. Use the isolated project and the Auth hook to enforce admission for new accounts. Verify consent and identity linking for existing accounts separately before enabling the public provider. In Supabase Authentication → URL Configuration, add the isolated app's exact `/?oauth=google` redirect. The production redirect is `https://marketquest-two.vercel.app/?oauth=google`; retain the existing recovery URL. Google redirects to the Supabase project's `/auth/v1/callback`.
