@@ -41,6 +41,16 @@ docker exec "$fixture_pg" psql -U postgres -d marketquest_audit -v ON_ERROR_STOP
   -c "ALTER SYSTEM SET ssl='on'" \
   -c 'SELECT pg_reload_conf()' >/dev/null
 
+admission_hook=()
+if [[ "${MQ_ADMISSION_FIXTURE:-}" == 1 ]]; then
+  docker exec "$fixture_pg" psql -U postgres -d marketquest_audit -v ON_ERROR_STOP=1 -q \
+    -c 'CREATE ROLE supabase_auth_admin'
+  docker exec -i "$fixture_pg" psql -U postgres -d marketquest_audit -v ON_ERROR_STOP=1 -q \
+    < supabase/operations/auth-admission.sql
+  admission_hook=(-e GOTRUE_HOOK_BEFORE_USER_CREATED_ENABLED=true
+    -e GOTRUE_HOOK_BEFORE_USER_CREATED_URI=pg-functions://postgres/public/mq_before_user_created)
+fi
+
 fixture_signing_key=isolated-audit-fixture-signing-key-not-for-production
 containers+=("$(docker run -d --rm --name "$fixture_auth" --network "$fixture_net" \
   -p 127.0.0.1:3195:9999 -e API_EXTERNAL_URL=https://localhost:3196/auth/v1 \
@@ -53,12 +63,16 @@ containers+=("$(docker run -d --rm --name "$fixture_auth" --network "$fixture_ne
   -e GOTRUE_MAILER_OTP_EXP=3600 -e "GOTRUE_SMTP_HOST=$fixture_mail" -e GOTRUE_SMTP_PORT=1025 \
   -e GOTRUE_SMTP_ADMIN_EMAIL=sender@example.test -e GOTRUE_SMTP_MAX_FREQUENCY=2s \
   -e GOTRUE_RATE_LIMIT_EMAIL_SENT=100 -e GOTRUE_MAILER_URLPATHS_CONFIRMATION=/verify \
-  -e GOTRUE_MAILER_URLPATHS_RECOVERY=/verify supabase/gotrue:v2.185.0)")
+  -e GOTRUE_MAILER_URLPATHS_RECOVERY=/verify "${admission_hook[@]}" supabase/gotrue:v2.185.0)")
 for attempt in $(seq 1 25); do
   if curl -fsS http://127.0.0.1:3195/health >/dev/null 2>&1; then break; fi
   sleep 1
 done
 curl -fsS http://127.0.0.1:3195/health >/dev/null
+if [[ "${MQ_ADMISSION_FIXTURE:-}" == 1 ]]; then
+  node scripts/verify-auth-admission.mjs
+  exit
+fi
 docker exec "$fixture_pg" psql -U postgres -d marketquest_audit -v ON_ERROR_STOP=1 -q -c 'GRANT USAGE ON SCHEMA auth TO authenticated'
 for migration in supabase/migrations/*.sql; do
   docker exec -i "$fixture_pg" psql -U postgres -d marketquest_audit -v ON_ERROR_STOP=1 -q < "$migration"

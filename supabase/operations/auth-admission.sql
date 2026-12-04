@@ -5,6 +5,11 @@ create schema if not exists marketquest_auth_private;
 revoke all on schema marketquest_auth_private from public, anon, authenticated;
 grant usage on schema marketquest_auth_private to supabase_auth_admin;
 
+create table if not exists marketquest_auth_private.admission_policy (
+  singleton boolean primary key default true check (singleton),
+  privacy_notice_version text not null check (btrim(privacy_notice_version) <> '')
+);
+
 create table if not exists marketquest_auth_private.approved_learners (
   email text primary key check (email <> '' and email = lower(btrim(email))),
   adult_verified_at timestamptz not null,
@@ -13,9 +18,16 @@ create table if not exists marketquest_auth_private.approved_learners (
   revoked_at timestamptz
 );
 
+alter table marketquest_auth_private.admission_policy enable row level security;
 alter table marketquest_auth_private.approved_learners enable row level security;
-revoke all on table marketquest_auth_private.approved_learners from public, anon, authenticated;
-grant select on table marketquest_auth_private.approved_learners to supabase_auth_admin;
+revoke all on table marketquest_auth_private.admission_policy,
+  marketquest_auth_private.approved_learners from public, anon, authenticated;
+grant select on table marketquest_auth_private.admission_policy,
+  marketquest_auth_private.approved_learners to supabase_auth_admin;
+
+drop policy if exists auth_reads_admission_policy on marketquest_auth_private.admission_policy;
+create policy auth_reads_admission_policy on marketquest_auth_private.admission_policy
+  for select to supabase_auth_admin using (true);
 
 drop policy if exists auth_reads_approved_learners on marketquest_auth_private.approved_learners;
 create policy auth_reads_approved_learners on marketquest_auth_private.approved_learners
@@ -30,6 +42,7 @@ set search_path = ''
 as $$
   select case when exists (
     select 1 from marketquest_auth_private.approved_learners
+    join marketquest_auth_private.admission_policy using (privacy_notice_version)
     where email = lower(btrim(event #>> '{user,email}'))
       and adult_verified_at <= now()
       and privacy_accepted_at <= now()

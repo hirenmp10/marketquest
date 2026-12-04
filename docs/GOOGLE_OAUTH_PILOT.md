@@ -1,0 +1,19 @@
+# MarketQuest Google OAuth pilot
+
+Production Google authentication stays disabled while this pilot is incomplete. The admission hook runs before new users are created. It leaves existing email/password accounts usable even after their registration approval is revoked. It does not protect automatic linking to an existing Auth user. Keep the pilot database limited to synthetic learner records and leave production Google authentication disabled until the existing-account linking and consent policy has passed separate verification.
+
+## Run the isolated admission tests
+
+Run `MQ_ADMISSION_FIXTURE=1 scripts/run-auth-audit-fixture.sh` with Node 24, dependencies installed, and Docker running. The script starts temporary loopback PostgreSQL, GoTrue and Mailpit services and tears them down when it exits. It makes no production requests. `npm test -- tests/auth-admission.test.ts` separately exercises hook permissions and synthetic email and Google event payloads.
+
+For a hosted pilot, use a dedicated free Supabase project and an isolated HTTPS deployment. Apply `supabase/operations/auth-admission.sql` in that project's SQL editor, set one current privacy notice version in `marketquest_auth_private.admission_policy`, and populate `marketquest_auth_private.approved_learners` through a trusted operator only. Approvals require an adult eligibility verification timestamp and acceptance of that exact notice version. Store only the information needed to record admission. Then configure `public.mq_before_user_created` under **Supabase → Authentication → Hooks → Before User Created**. Keep email confirmation enabled. Changing the policy version blocks stale approvals for new registrations.
+
+## Real Google accounts
+
+- Use consenting adults aged 18 or older who control their Google inbox, can complete Google sign-in themselves, and agree to create test data. A trusted operator records their age eligibility and privacy consent before approving their exact Google email. A Google verification claim proves email ownership and carries no MarketQuest age or privacy approval.
+- Use one approved Google account with no corresponding pilot account. Use a second approved Google account whose verified Google email exactly matches an already-confirmed email/password learner in the pilot. Seed that learner with a synthetic wallet, holdings and learning progress before attempting to link.
+- Use a third consenting adult-controlled Google account that stays off the admission list to test rejection. The Google Testing audience can exempt basic sign-in scopes from its test-user list, so verify that the Supabase hook rejects this account and leaves no Auth user, profile or wallet.
+- In Google Auth Platform, create an isolated **Web application** OAuth client. Use an **External** audience in **Testing**, add the participating identities and install only the isolated app origin and `https://<pilot-project-ref>.supabase.co/auth/v1/callback`. In the isolated Supabase project, allow the exact HTTPS app URL ending in `/?oauth=google`. Enter the client ID and secret in **Authentication → Sign In / Providers → Google**. Enable Google and `NEXT_PUBLIC_GOOGLE_ENABLED=true` only on the isolated deployment.
+- Verify the Google identity and confirmed email, PKCE exchange, repeat sign-in, consent cancellation, rejection of an unapproved identity, and reload/session restoration. For the existing learner, compare Auth UUID, profile and wallet row counts, holdings and progress before and after linking. Run on desktop, Android Chrome, iPhone Safari and installed PWAs where available. Testers enter passwords and complete MFA themselves.
+
+[Google audience rules](https://support.google.com/cloud/answer/15549945) · [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google) · [Supabase Auth hooks](https://supabase.com/docs/guides/auth/auth-hooks)

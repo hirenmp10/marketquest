@@ -13,8 +13,10 @@ it("limits new Auth users to approved adult learners with recorded consent", asy
     await db.exec(install);
     await db.exec(install);
     await db.exec(`
+      insert into marketquest_auth_private.admission_policy (privacy_notice_version) values ('pilot');
       insert into marketquest_auth_private.approved_learners values
         ('approved@example.test', now(), now(), 'pilot', null),
+        ('stale@example.test', now(), now(), 'old', null),
         ('revoked@example.test', now(), now(), 'pilot', now()),
         ('pending@example.test', now(), now() + interval '1 day', 'pilot', null);
       set role supabase_auth_admin;
@@ -37,7 +39,7 @@ it("limits new Auth users to approved adult learners with recorded consent", asy
 
     for (const provider of ["email", "google"] as const) {
       await expect(admit(" Approved@Example.Test ", provider)).resolves.toEqual({});
-      for (const email of ["revoked@example.test", "pending@example.test", "unknown@example.test", null]) {
+      for (const email of ["stale@example.test", "revoked@example.test", "pending@example.test", "unknown@example.test", null]) {
         await expect(admit(email, provider)).resolves.toMatchObject({ error: { http_code: 403 } });
       }
     }
