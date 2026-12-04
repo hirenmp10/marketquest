@@ -241,7 +241,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
               {c.change.toFixed(2)}% / 60 min
             </span>
           </div>
-          <div className="charttools">
+          <div className="charttools" data-tour-anchor="market-chart">
             <div className="tabs">
               {[24, 48, 96].map((n) => (
                 <button
@@ -293,7 +293,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
         </details>
       </section>
       <section className="panel feature">
-        <h2 data-tour-anchor="company">Company directory</h2>
+        <h2 >Company directory</h2>
         <div className="filters">
           <label className="search">
             <Search size={16} />
@@ -327,6 +327,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
         {list.map((x) => (
           <button
             className="tickerrow"
+            data-tour-anchor={x.symbol === list[0]?.symbol ? "company" : undefined}
             key={x.symbol}
             onClick={() => {
               select(x.symbol);

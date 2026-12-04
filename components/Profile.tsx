@@ -71,6 +71,7 @@ export default function Profile({
           <label>
             Display name
             <input
+              data-tour-anchor="preferences"
               value={name}
               onChange={(e) => setName(e.target.value)}
               minLength={2}

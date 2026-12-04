@@ -40,7 +40,7 @@ export default function Help() {
     <>
       <PageHead eyebrow="MARKETQUEST" title="Help & User Guide" sub="Find a feature, get help signing in, or take the tour again." />
       <section className="panel feature form guide-search">
-        <label>Search the guide<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try password, portfolio or Android" /></label>
+        <label>Search the guide<input type="search" data-tour-anchor="guide-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try password, portfolio or Android" /></label>
         {game && <div className="tour-controls">
           {progress?.status === "paused" && <button type="button" disabled={game.busy} onClick={() => void game.cmd("onboarding", { revision: progress.revision, step: progress.step, status: "active" })}>Resume tutorial</button>}
           <button type="button" disabled={game.busy} onClick={() => void game.cmd("onboarding", { revision: progress?.revision ?? null, step: 0, status: "active" })}>Restart tutorial</button>

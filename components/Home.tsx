@@ -22,9 +22,11 @@ import {
 } from "lucide-react";
 import { useGame, Island, TextLink, Spark } from "./shared";
 import { worlds, objectives, levelOf } from "@/lib/curriculum";
+import { readOnboarding } from "@/lib/onboarding";
 import { money } from "@/lib/market";
 export default function Home() {
-  const { s, go } = useGame();
+  const { s, go, cmd, busy } = useGame();
+  const introduction = readOnboarding(s.profile.preferences.onboarding);
   const next = objectives.find((x) => x.id === s.next)!,
     world = worlds[next.world - 1],
     xp = s.xp,
@@ -80,6 +82,14 @@ export default function Home() {
   }).format(new Date());
   return (
     <>
+      {introduction?.status === "paused" && (
+        <div className="tour-resume panel">
+          <span>Pick up where you left off in the introduction.</span>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void cmd("onboarding", {
+            revision: introduction.revision, step: introduction.step, status: "active",
+          })}>Resume introduction</button>
+        </div>
+      )}
       <div className="heading-row">
         <div className="pagehead">
           <div className="eyebrow">
@@ -158,7 +168,7 @@ export default function Home() {
           <ArrowRight size={16} />
         </button>
       </section>
-      <div className="stats">
+      <div className="stats" data-tour-anchor="progress">
         {stats.map((a) => (
           <div className="stat panel" key={a.title}>
             <div className="stathead">

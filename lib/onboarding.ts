@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const onboardingSteps = 15;
+export const onboardingSteps = 16;
 export const knowledgeLevels = ["Beginner", "Some experience", "Confident"] as const;
 export const learningGoals = ["Manage my allowance", "Understand markets", "Build a savings habit", "Learn business basics"] as const;
 export const learningInterests = ["Personal finance", "Investing", "Trading", "Economics", "Business"] as const;

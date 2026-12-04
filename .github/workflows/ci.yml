@@ -62,7 +62,7 @@ jobs:
         run: npm run test:e2e -- tests/e2e/mobile.spec.ts --browser=webkit -g 'iPhone 13'
 
   auth-audit-fixture:
-    if: github.ref == 'refs/heads/audit/auth-account-management' || github.head_ref == 'audit/auth-account-management'
+    if: github.ref == 'refs/heads/audit/auth-account-management' || github.head_ref == 'audit/auth-account-management' || github.ref == 'refs/heads/audit/google-admission-pilot' || github.head_ref == 'audit/google-admission-pilot'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -71,6 +71,7 @@ jobs:
         engine: [chromium, webkit]
     env:
       MQ_ENGINE: ${{ matrix.engine }}
+      MQ_TOUR_SCREENSHOTS: test-results/onboarding-${{ matrix.engine }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -81,3 +82,10 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps "$MQ_ENGINE"
       - run: scripts/run-auth-audit-fixture.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: onboarding-${{ matrix.engine }}
+          path: test-results/onboarding-${{ matrix.engine }}/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -23,7 +23,7 @@ export default function Friends() {
             Private leagues are available to adults who opt in. Members see your
             nickname and learning XP.
           </p>
-          <button className="primary" onClick={() => go("profile")}>
+          <button className="primary" data-tour-anchor="friends" onClick={() => go("profile")}>
             Set sharing preferences
             <ArrowRight size={16} />
           </button>

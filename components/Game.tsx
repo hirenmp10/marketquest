@@ -1,4 +1,5 @@
 "use client";
+import { readOnboarding } from "@/lib/onboarding";
 import { independentGameResults } from "@/lib/game-operations";
 import { useLearningReminders } from "./useLearningReminders";
 import {
@@ -423,6 +424,19 @@ export default function Game({
       {v === p && <i />}
     </a>
   );
+  const progress = readOnboarding(s?.profile.preferences.onboarding);
+  if (s && progress?.status === "active" && progress.step < 2) {
+    return (
+      <main id="main" className="intro-screen">
+        <Context.Provider value={{ s, go, cmd, notify: setToast, busy, message: toast, installed, installApp: installPrompt ? installApp : undefined }}>
+          <Suspense fallback={<p role="status">Opening your introduction…</p>}>
+            <Onboarding view={v} />
+          </Suspense>
+          {toast && <p role="status">{toast}</p>}
+        </Context.Provider>
+      </main>
+    );
+  }
   if (hosted && hasAuthConfig && !s && initial === "help") {
     return <main id="main" className="public-guide"><Link href="/">Back to sign in</Link><Suspense><Help /></Suspense></main>;
   }
@@ -579,18 +593,7 @@ export default function Game({
             </p>
           )}
           {s ? (
-            <Context.Provider
-              value={{
-                s,
-                go,
-                cmd,
-                notify: setToast,
-                busy,
-                message: toast,
-                installed,
-                installApp: installPrompt ? installApp : undefined,
-              }}
-            >
+            <Context.Provider value={{ s, go, cmd, notify: setToast, busy, message: toast, installed, installApp: installPrompt ? installApp : undefined }}>
               <Suspense
                 fallback={
                   <div
@@ -614,7 +617,7 @@ export default function Game({
                   <More key={v} view={v} toggleTheme={toggle} theme={theme} />
                 )}
               </Suspense>
-              {s.profile.preferences.onboarding && (
+              {progress?.status === "active" && (
                 <Suspense><Onboarding view={v} /></Suspense>
               )}
             </Context.Provider>

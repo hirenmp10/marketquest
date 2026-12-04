@@ -1,7 +1,7 @@
 // This test writes exclusively to the loopback GoTrue/PostgreSQL/Mailpit fixture.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium, webkit, devices } from "@playwright/test";
 import postgres from "postgres";
@@ -33,6 +33,11 @@ const secondEmail = "learner-" + randomUUID() + "@example.test";
 const expiredEmail = "learner-" + randomUUID() + "@example.test";
 const samples = {};
 const passed = [];
+const screenshotDir = process.env.MQ_TOUR_SCREENSHOTS;
+if (screenshotDir) mkdirSync(screenshotDir, { recursive: true });
+async function capture(page, name) {
+  if (screenshotDir) await page.screenshot({ path: screenshotDir + "/" + name + ".png", animations: "disabled" });
+}
 
 async function request(op, token, data) {
   const response = await fetch(app + "/api/game", {
@@ -125,7 +130,7 @@ async function login(page, address, secret, timed = false) {
         performance.now() - before,
       );
   }
-  await dashboard(page).waitFor();
+  await dashboard(page).or(page.locator(".tour-card")).first().waitFor();
   if (timed)
     samples.signInToDashboardMs = Math.round(performance.now() - before);
 }
@@ -199,7 +204,9 @@ try {
   const replacement = await messageFor(email, "confirm", original.id);
   await a.clock.setSystemTime(new Date());
   await a.goto(replacement.url);
-  await dashboard(a).waitFor();
+  await a.locator(".tour-intro").waitFor();
+  assert.equal(await dashboard(a).count(), 0, "Welcome must precede the dashboard");
+  await capture(a, "01-desktop-welcome");
   passed.push(
     "signup consent control, SMTP capture, unverified sign-in and confirmation resend",
   );
@@ -209,12 +216,13 @@ try {
   assert.equal(first.body.state.wallet.cash, 10_000_000);
   const tour = a.locator(".tour-card");
   await tour.getByRole("heading", { name: "Welcome to MarketQuest" }).waitFor();
-  await tour.getByRole("button", { name: "Next", exact: true }).click();
+  await tour.getByRole("button", { name: "Begin My Adventure" }).click();
   await tour.getByLabel("Financial knowledge").selectOption("Some experience");
   await tour.getByLabel("Daily learning time").selectOption("10");
   await tour.getByLabel("Investing").check();
+  await capture(a, "02-desktop-personalization");
   await tour.getByRole("button", { name: "Next", exact: true }).click();
-  await tour.getByText("Step 3 of 15", { exact: true }).waitFor();
+  await tour.getByText("Step 3 of 16", { exact: true }).waitFor();
   await tour.getByRole("button", { name: "Exit for now" }).click();
   await tour.waitFor({ state: "hidden" });
 
@@ -228,7 +236,9 @@ try {
   assert.equal(await guideDevice.getByText("Market simulator and Portfolio", { exact: true }).count(), 0);
   await guideDevice.getByRole("button", { name: "Resume tutorial" }).click();
   const resumed = guideDevice.locator(".tour-card");
-  await resumed.getByText("Step 3 of 15", { exact: true }).waitFor();
+  await resumed.getByText("Step 3 of 16", { exact: true }).waitFor();
+  await guideDevice.locator(".tour-spotlight").waitFor();
+  await capture(guideDevice, "03-phone-resumed-dashboard");
   await resumed.getByRole("button", { name: "Back" }).click();
   assert.equal(await resumed.getByLabel("Daily learning time").inputValue(), "10");
   assert.equal(await resumed.getByLabel("Investing").isChecked(), true);
@@ -237,10 +247,33 @@ try {
   await a.reload();
   await dashboard(a).waitFor();
   assert.equal(await tour.count(), 0);
+  await a.goto(app + "/help");
+  await a.getByRole("button", { name: "Restart tutorial" }).click();
+  await tour.getByRole("button", { name: "Begin My Adventure" }).click();
+  await tour.getByRole("button", { name: "Next", exact: true }).click();
+  const captures = [
+    "04-desktop-dashboard", "05-academy", "06-market", "07-portfolio", "08-finance-lab",
+    "09-quests", "10-friends", "11-mentor", "12-profile", "13-help",
+    "14-first-lesson-spotlight", "15-virtual-wallet", "16-sample-trade", "17-daily-challenge",
+  ];
+  for (const [index, name] of captures.entries()) {
+    await tour.getByText("Step " + (index + 3) + " of 16", { exact: true }).waitFor();
+    await a.locator(".tour-spotlight").waitFor();
+    await capture(a, name);
+    await tour.getByRole("button", { name: index === captures.length - 1 ? "Finish" : "Next", exact: true }).click();
+  }
+  await a.waitForURL("**/learn");
+  await a.locator('[data-tour-anchor="lesson"]').click();
+  await a.getByRole("dialog", { name: "Needs and wants" }).waitFor();
+  await capture(a, "18-first-recommended-lesson");
+  await a.keyboard.press("Escape");
+  await a.reload();
+  await a.getByRole("heading", { name: "Learning atlas" }).waitFor();
+  assert.equal(await tour.count(), 0, "Completed tour should not reappear");
   const afterTour = (await request("state", signed.access_token)).body.state;
   assert.equal(afterTour.wallet.cash, 10_000_000);
   assert.equal(afterTour.xp, 0);
-  passed.push("first-time tour saves preferences, resumes across devices, supports help search and preserves the wallet and XP");
+  passed.push("full first-time tour, cross-device resumption, skip, completion, Help search and first lesson preserve wallet and XP");
 
   await profile(signed.access_token, "Audit Learner");
   await profile(signed.access_token, "Audit Learner");
@@ -422,6 +455,10 @@ try {
     login(other, secondEmail, password),
     login(otherSimultaneous, secondEmail, password),
   ]);
+  await other.getByRole("button", { name: "Skip Introduction" }).click();
+  await other.locator(".tour-card").waitFor({ state: "hidden" });
+  await otherSimultaneous.reload();
+  await dashboard(otherSimultaneous).waitFor();
   const otherSession = await session(other);
   const stranger = await request("state", otherSession.access_token);
   assert.equal(stranger.body.state.wallet.cash, 10_000_000);

@@ -21,7 +21,7 @@ function pendingGoogleReturn() {
   try {
     const started = Number(window.sessionStorage.getItem(pendingGoogleKey));
     return started > Date.now() - 10 * 60_000 &&
-      Boolean(query?.has("code") || query?.has("error") || callback?.has("error"));
+      (window.location.pathname === "/" || Boolean(query?.has("code") || query?.has("error") || callback?.has("error")));
   } catch {
     return false;
   }
@@ -39,7 +39,7 @@ let client: Promise<SupabaseClient> | undefined;
 let googleExchange: Promise<boolean> | undefined;
 let emailSignInCompleted = false;
 let googleFailure: "restricted" | "cancelled" | undefined;
-const responseDescription = callback?.get("error_description") ?? query?.get("error_description") ?? "";
+const responseDescription = callback?.get("error_description") ?? query?.get("error_description") ?? callback?.get("error") ?? query?.get("error") ?? "";
 const responseError = callback?.get("error") ?? query?.get("error");
 if (openedGoogleReturn) {
   if (/registration is limited to approved learners/i.test(responseDescription) || query?.get("google_status") === "restricted")

@@ -36,6 +36,7 @@ export default function Lab() {
           {calculators.map((tool, i) => (
             <button
               className={i === index ? "selected" : ""}
+              data-tour-anchor={i === 0 ? "calculators" : undefined}
               key={tool.name}
               onClick={() => {
                 setIndex(i);

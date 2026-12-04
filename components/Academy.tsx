@@ -74,7 +74,7 @@ export default function Academy() {
         </div>
         <Chip>World {next.world} of 12</Chip>
       </div>
-      <div className="worlds" data-tour-anchor="lesson">
+      <div className="worlds" data-tour-anchor="worlds">
         {worlds.map((w) => {
           const complete = w.topics.filter((_, index) =>
             s.completed.includes(w.id + "-" + (index + 1)),
@@ -117,6 +117,7 @@ export default function Academy() {
                       return (
                         <button
                           className="lessonrow"
+                          data-tour-anchor={o.id === s.next ? "lesson" : undefined}
                           disabled={!available || busy}
                           key={o.id}
                           onClick={() => start(o.id)}

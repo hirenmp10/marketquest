@@ -1962,3 +1962,62 @@ legend {
   .tour-card { inset-block-end: calc(5rem + env(safe-area-inset-bottom)); max-height: 56dvh; }
 }
 .public-guide { max-width: 52rem; margin: auto; padding: 2rem clamp(1rem, 4vw, 2rem); }
+
+/* Keep the brand visible while the desktop navigation can scroll independently. */
+.rail { overflow: hidden; }
+.rail > .brand { flex: 0 0 76px; min-width: 0; font-size: clamp(19px, 2vw, 23px); }
+.rail .brandmark { flex: 0 0 35px; }
+.railnav { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding-bottom: .5rem; }
+.railfoot { flex: 0 0 auto; margin-top: 0; padding-top: .65rem; }
+.railfoot .mentor-card { margin-bottom: .4rem; }
+@media (max-height: 570px) {
+  .railfoot .mentor-card small { display: none; }
+  .rail > .brand { flex-basis: 55px; }
+}
+
+.intro-screen {
+  display: grid;
+  min-height: 100svh;
+  place-items: center;
+  margin: 0 auto;
+  max-width: none;
+  padding: clamp(1rem, 5vw, 4rem);
+  background: radial-gradient(ellipse at 80% 20%, color-mix(in srgb, var(--mint) 11%, var(--bg)), var(--bg) 62%);
+}
+.tour-card.tour-intro {
+  position: relative;
+  inset: auto;
+  max-height: none;
+  overflow: visible;
+  width: min(100%, 47rem);
+  padding: clamp(1.25rem, 5vw, 3rem);
+  border-color: color-mix(in srgb, var(--mint) 32%, var(--line));
+  border-radius: 1.5rem;
+}
+.tour-intro h2 { font-size: clamp(1.8rem, 5vw, 3rem); line-height: 1.07; }
+.tour-intro .tour-controls { margin-top: 1.1rem; }
+.tour-intro .tour-controls .primary { order: -1; }
+.tour-welcome { display: grid; grid-template-columns: minmax(8rem, .8fr) minmax(0, 1.5fr); align-items: center; gap: clamp(1rem, 4vw, 2rem); }
+.tour-island { display: grid; place-items: center; min-height: 10rem; border-radius: 1rem; background: color-mix(in srgb, var(--mint) 11%, var(--bg)); }
+.tour-island > * { width: 70%; max-width: 11rem; }
+.tour-welcome dt { color: var(--text); font-weight: 750; }
+.tour-welcome dd { margin: .3rem 0 .8rem; color: var(--muted); }
+.tour-spotlight {
+  position: fixed;
+  z-index: 21;
+  pointer-events: none;
+  border-radius: .65rem;
+  border: 2px solid var(--mint);
+  box-shadow: 0 0 0 110vmax rgb(6 13 24 / .70);
+  transition: left 140ms ease, top 140ms ease, width 140ms ease, height 140ms ease;
+}
+.tour-card[data-placement="top"] { inset-block: max(.8rem, env(safe-area-inset-top)) auto; }
+@media (max-width: 480px) {
+  .tour-welcome { grid-template-columns: 1fr; }
+  .tour-island { min-height: 5rem; }
+  .tour-island > * { max-width: 6rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight { transition: none; }
+}
+.tour-resume { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; margin-bottom: 1rem; padding: .8rem 1rem; }

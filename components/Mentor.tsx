@@ -70,7 +70,8 @@ export default function Mentor() {
             value={q}
             maxLength={600}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="How does compound interest work?"
+            data-tour-anchor="mentor"
+              placeholder="How does compound interest work?"
           />
         </label>
         <label className="check">
