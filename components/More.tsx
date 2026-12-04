@@ -8,6 +8,7 @@ const Friends = dynamic(() => import("./Friends"));
 const Mentor = dynamic(() => import("./Mentor"));
 const Notices = dynamic(() => import("./Notices"));
 const Profile = dynamic(() => import("./Profile"));
+const Help = dynamic(() => import("./Help"));
 const Admin = dynamic(() => import("./Admin"));
 export default function More({
   view,
@@ -29,6 +30,8 @@ export default function More({
       return <Lab />;
     case "mentor":
       return <Mentor />;
+    case "help":
+      return <Help />;
     case "admin":
       return <Admin />;
     case "notices":

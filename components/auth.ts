@@ -15,7 +15,18 @@ const query =
   typeof window === "undefined"
     ? null
     : new URLSearchParams(window.location.search);
-const googleCallback = query?.get("oauth") === "google";
+const pendingGoogleKey = "mq-google-sign-in";
+function pendingGoogleReturn() {
+  if (typeof window === "undefined" || callback?.has("access_token")) return false;
+  try {
+    const started = Number(window.sessionStorage.getItem(pendingGoogleKey));
+    return started > Date.now() - 10 * 60_000 &&
+      Boolean(query?.has("code") || query?.has("error") || callback?.has("error"));
+  } catch {
+    return false;
+  }
+}
+export const openedGoogleReturn = query?.get("oauth") === "google" || pendingGoogleReturn();
 const callbackError = callback?.get("error_code") ?? query?.get("error_code");
 export const expiredLink =
   callbackError === "otp_expired"
@@ -27,10 +38,23 @@ export const expiredLink =
 let client: Promise<SupabaseClient> | undefined;
 let googleExchange: Promise<boolean> | undefined;
 let emailSignInCompleted = false;
+let googleFailure: "restricted" | "cancelled" | undefined;
+const responseDescription = callback?.get("error_description") ?? query?.get("error_description") ?? "";
+const responseError = callback?.get("error") ?? query?.get("error");
+if (openedGoogleReturn) {
+  if (/registration is limited to approved learners/i.test(responseDescription) || query?.get("google_status") === "restricted")
+    googleFailure = "restricted";
+  else if (responseError === "access_denied" || query?.get("google_status") === "cancelled")
+    googleFailure = "cancelled";
+}
 
 export class GoogleSignInError extends Error {
   constructor() {
-    super("Google sign-in couldn’t be completed. Try again or sign in with email.");
+    super(googleFailure === "restricted"
+      ? "This Google account is not approved for this workspace. Choose an approved account or sign in with email."
+      : googleFailure === "cancelled"
+        ? "Google sign-in was cancelled or access was denied. Choose an approved account or sign in with email."
+        : "Google sign-in couldn’t be completed. Try again or sign in with email.");
   }
 }
 
@@ -40,7 +64,14 @@ function cleanGoogleCallback(complete: boolean) {
     current.searchParams.delete(key);
   // A failed callback must remain blocked after reload, including when an
   // earlier session is still stored in the browser.
-  if (complete) current.searchParams.delete("oauth");
+  if (complete) {
+    current.searchParams.delete("oauth");
+    current.searchParams.delete("google_status");
+  } else {
+    current.searchParams.set("oauth", "google");
+    if (googleFailure) current.searchParams.set("google_status", googleFailure);
+  }
+  try { window.sessionStorage.removeItem(pendingGoogleKey); } catch { /* Storage can be restricted. */ }
   current.hash = "";
   window.history.replaceState(window.history.state, "", current.href);
 }
@@ -50,7 +81,7 @@ async function getAuthClient() {
   client ??= import("@supabase/supabase-js")
     .then(({ createClient }) =>
       createClient(url, key, {
-        auth: googleCallback
+        auth: openedGoogleReturn
           ? { flowType: "pkce", detectSessionInUrl: false, skipAutoInitialize: true }
           : { flowType: "implicit" },
       }),
@@ -64,13 +95,15 @@ async function getAuthClient() {
 
 export async function getAuth() {
   const auth = await getAuthClient();
-  if (!auth || !googleCallback || emailSignInCompleted) return auth;
+  if (!auth || !openedGoogleReturn || emailSignInCompleted) return auth;
   googleExchange ??= (async () => {
     const code = query?.get("code");
     let complete = false;
     try {
       if (code && !callbackError && !query?.has("error") && !callback?.has("error")) {
         const result = await auth.auth.exchangeCodeForSession(code);
+        if (/registration is limited to approved learners/i.test(result.error?.message ?? ""))
+          googleFailure = "restricted";
         complete = !result.error && Boolean(result.data.session);
       }
     } catch {
@@ -93,7 +126,7 @@ export async function getWorkspaceAuth() {
 }
 
 export function completeEmailSignIn() {
-  if (!googleCallback) return;
+  if (!openedGoogleReturn) return;
   emailSignInCompleted = true;
   cleanGoogleCallback(true);
 }
@@ -122,8 +155,13 @@ export async function startGoogleSignIn() {
       skipAutoInitialize: true,
     },
   });
-  return oauth.auth.signInWithOAuth({
+  try { window.sessionStorage.setItem(pendingGoogleKey, String(Date.now())); } catch { /* The callback URL remains available. */ }
+  const result = await oauth.auth.signInWithOAuth({
     provider: "google",
     options: { redirectTo: new URL("/?oauth=google", location.origin).href },
   });
+  if (result.error) {
+    try { window.sessionStorage.removeItem(pendingGoogleKey); } catch { /* Storage can be restricted. */ }
+  }
+  return result;
 }

@@ -12,7 +12,7 @@ export default function Profile({
   theme: string;
   toggle: () => void;
 }) {
-  const { s, cmd, notify, busy, installApp, installed } = useGame(),
+  const { s, go, cmd, notify, busy, installApp, installed } = useGame(),
     p = s.profile.preferences;
   const [zone, setZone] = useState(p.zone || "Asia/Kolkata"),
     [quietFrom, setQuietFrom] = useState(p.quietFrom || "21:00"),
@@ -299,7 +299,6 @@ export default function Profile({
                         scope: "local",
                       });
                       if (error) throw error;
-                      location.reload();
                     } catch {
                       notify("Couldn’t sign out. Try again.");
                     }
@@ -309,6 +308,7 @@ export default function Profile({
                 </button>
               </>
             )}
+            <button type="button" onClick={() => go("help")}>Help & User Guide</button>
             <p>
               Deleting your profile removes learning records, holdings and
               leagues you own.

@@ -226,7 +226,7 @@ export async function assign(tx: Tx, owner: string, objective: string) {
   const body = createLesson(
     o.id,
     (v?.attempts ?? 0) + applied,
-    v?.score ?? applied,
+    v?.score ?? (prefs.difficulty === "Challenge" ? 2 : prefs.difficulty === "Guided" ? 0 : applied),
     ref.reference,
   );
   const studioId = createHash("sha256")

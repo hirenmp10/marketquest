@@ -11,6 +11,7 @@ export const views = [
   "notices",
   "admin",
   "legal",
+  "help",
 ] as const;
 export type View = (typeof views)[number];
 export const titles: Record<View, string> = {
@@ -26,4 +27,5 @@ export const titles: Record<View, string> = {
   notices: "Notifications",
   admin: "Administration",
   legal: "Terms & privacy",
+  help: "Help & User Guide",
 };

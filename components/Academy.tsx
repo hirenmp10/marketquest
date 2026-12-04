@@ -74,7 +74,7 @@ export default function Academy() {
         </div>
         <Chip>World {next.world} of 12</Chip>
       </div>
-      <div className="worlds">
+      <div className="worlds" data-tour-anchor="lesson">
         {worlds.map((w) => {
           const complete = w.topics.filter((_, index) =>
             s.completed.includes(w.id + "-" + (index + 1)),

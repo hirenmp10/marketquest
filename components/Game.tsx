@@ -12,6 +12,7 @@ import {
 import {
   Compass,
   LayoutDashboard,
+  CircleHelp,
   Map,
   ChartCandlestick,
   Wallet,
@@ -40,17 +41,21 @@ import type { State } from "@/lib/state";
 import Link from "next/link";
 import {
   completeEmailSignIn,
+  getAuth,
   getWorkspaceAuth,
   GoogleSignInError,
   hasAuthConfig,
   isRecoverySession,
   openedRecoveryLink,
+  openedGoogleReturn,
 } from "./auth";
 import Home from "./Home";
 import AuthPanel from "./AuthPanel";
 const loadAcademy = () => import("./Academy");
 const loadExchange = () => import("./Exchange");
 const loadMore = () => import("./More");
+const Help = lazy(() => import("./Help"));
+const Onboarding = lazy(() => import("./Onboarding"));
 const Academy = lazy(loadAcademy),
   Exchange = lazy(loadExchange),
   More = lazy(loadMore);
@@ -93,6 +98,7 @@ async function request(
   const res = await fetch("/api/game", {
     method: "POST",
     credentials: "same-origin",
+    cache: "no-store",
     ...(op === "state" ? { signal: AbortSignal.timeout(15000) } : {}),
     headers: {
       "Content-Type": "application/json",
@@ -130,6 +136,7 @@ export default function Game({
     [s, setState] = useState<State | null>(null),
     [error, setError] = useState(""),
     [signInRequired, setSignInRequired] = useState(false),
+    [checkingSession, setCheckingSession] = useState(hosted && hasAuthConfig),
     [keyRequired, setKeyRequired] = useState(false),
     [toast, setToast] = useState(""),
     [busy, setBusy] = useState(false),
@@ -177,6 +184,7 @@ export default function Game({
     }
   }
   const authGeneration = useRef(0);
+  const signInFeedback = useRef(openedGoogleReturn ? "Signed in with Google." : "");
   const initialRequest = useRef<Promise<
     Awaited<ReturnType<typeof request>>
   > | null>(null);
@@ -185,12 +193,14 @@ export default function Game({
     initialRequest.current = null;
     setState(null);
     setSignInRequired(true);
+    setCheckingSession(false);
     setError("");
     setToast("");
   }, []);
   const start = useCallback(
     (key?: string) => {
       const generation = authGeneration.current;
+      if (hosted) setCheckingSession(true);
       const pendingRequest = (initialRequest.current ??= (async () => {
         const response = await request("state", undefined, key, hosted);
         if (key && response.code === "preview_key_required")
@@ -224,7 +234,13 @@ export default function Game({
           }
           setKeyRequired(r.code === "preview_key_required");
           setSignInRequired(r.code === "sign_in_required");
-          if (r.state) setState(r.state);
+          if (r.state) {
+            setState(r.state);
+            if (signInFeedback.current) {
+              setToast(signInFeedback.current);
+              signInFeedback.current = "";
+            }
+          }
           setError(
             r.state || r.code === "sign_in_required"
               ? ""
@@ -233,12 +249,16 @@ export default function Game({
         })
         .catch((reason: unknown) => {
           if (generation !== authGeneration.current) return;
+          signInFeedback.current = "";
           setError(
             reason instanceof GoogleSignInError ||
               (reason instanceof Error && reason.message.includes("HTTP"))
               ? reason.message
               : "The workspace did not respond. Check your connection and retry.",
           );
+        })
+        .finally(() => {
+          if (generation === authGeneration.current) setCheckingSession(false);
         });
     },
     [hosted, clearWorkspace],
@@ -248,13 +268,18 @@ export default function Game({
     let active = true;
     let unsubscribe: (() => void) | undefined;
     let owner: string | undefined;
-    void getWorkspaceAuth()
+    void getAuth()
       .then((auth) => {
         if (!auth || !active) return;
         const { data } = auth.auth.onAuthStateChange((event, session) => {
           if (event === "SIGNED_OUT") {
+            const wasSignedIn = Boolean(owner);
             owner = undefined;
+            signInFeedback.current = "";
             clearWorkspace();
+            setView("home");
+            window.history.replaceState(window.history.state, "", "/");
+            if (wasSignedIn) setToast("Signed out on this device.");
           } else if (session) {
             const changedOwner = owner && owner !== session.user.id;
             owner = session.user.id;
@@ -284,11 +309,12 @@ export default function Game({
             : loadMore;
       void load().catch(() => {});
     }
-    if (!hosted || !openedRecoveryLink) start();
+    if (!hosted || !openedRecoveryLink) queueMicrotask(() => void start());
     else
       void isRecoverySession()
         .then((recovery) => {
           if (!recovery) start();
+          else setCheckingSession(false);
         })
         .catch(() => start());
     let t = "dark";
@@ -323,12 +349,13 @@ export default function Game({
     const timer = setTimeout(() => setToast(""), 4800);
     return () => clearTimeout(timer);
   }, [toast]);
-  const go = (p: View) => {
+  const go = useCallback((p: View) => {
     setView(p);
     setMobile(false);
-    history.pushState(null, "", p === "home" ? "/" : "/" + p);
+    const path = p === "home" ? "/" : "/" + p;
+    if (location.pathname !== path) history.pushState(null, "", path);
     window.scrollTo(0, 0);
-  };
+  }, []);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const pending = useRef(0);
   const cmd: Command = (op, data) => {
@@ -382,6 +409,7 @@ export default function Game({
       key={p}
       href={p === "home" ? "/" : "/" + p}
       aria-current={v === p ? "page" : undefined}
+      data-tour-nav={p}
       onClick={(e) => {
         if (!e.ctrlKey && !e.metaKey) {
           e.preventDefault();
@@ -395,6 +423,9 @@ export default function Game({
       {v === p && <i />}
     </a>
   );
+  if (hosted && hasAuthConfig && !s && initial === "help") {
+    return <main id="main" className="public-guide"><Link href="/">Back to sign in</Link><Suspense><Help /></Suspense></main>;
+  }
   if (hosted && hasAuthConfig && !s) {
     return (
       <main className="signin-page">
@@ -421,14 +452,23 @@ export default function Game({
               Market<span>Quest</span>
             </span>
           </div>
-          <AuthPanel
-            onDone={() => {
-              completeEmailSignIn();
-              setSignInRequired(false);
-              setError("");
-              return start();
-            }}
-          />
+          {checkingSession ? (
+            <div className="signin-retry" role="status">
+              {openedGoogleReturn ? "Completing Google sign-in…" : "Checking your session…"}
+            </div>
+          ) : (
+            <AuthPanel
+              onDone={() => {
+                completeEmailSignIn();
+                signInFeedback.current = "Signed in.";
+                setSignInRequired(false);
+                setError("");
+                return start();
+              }}
+            />
+          )}
+          <Link className="quiet" href="/help">Help & User Guide</Link>
+          {toast && <p role="status">{toast}</p>}
           {!signInRequired && error && (
             <div className="signin-retry">
               <p role="alert">{error}</p>
@@ -489,6 +529,7 @@ export default function Game({
             <ArrowUpRight size={15} />
           </button>
           {navButton("profile", Settings2)}
+          {navButton("help", CircleHelp)}
           {s?.admin && navButton("admin", ShieldCheck)}
           <button className="legalfoot" onClick={() => go("legal")}>
             Terms & privacy
@@ -573,6 +614,9 @@ export default function Game({
                   <More key={v} view={v} toggleTheme={toggle} theme={theme} />
                 )}
               </Suspense>
+              {s.profile.preferences.onboarding && (
+                <Suspense><Onboarding view={v} /></Suspense>
+              )}
             </Context.Provider>
           ) : error ? (
             <div className="access">

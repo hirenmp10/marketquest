@@ -100,10 +100,23 @@ it.each(["?oauth=google&code=bad-code", "?oauth=google#error=access_denied", "?o
     exchangeCodeForSession.mockResolvedValue({ data: { session: null }, error: new Error("Rejected") });
     const { completeEmailSignIn, getWorkspaceAuth, GoogleSignInError } = await import("../components/auth");
     await expect(getWorkspaceAuth()).rejects.toBeInstanceOf(GoogleSignInError);
-    expect(replaceState).toHaveBeenCalledWith({ fixture: true }, "", "https://marketquest.example/?oauth=google");
+    expect(replaceState).toHaveBeenCalledWith({ fixture: true }, "", search.includes("access_denied") ? "https://marketquest.example/?oauth=google&google_status=cancelled" : "https://marketquest.example/?oauth=google");
     expect(exchangeCodeForSession).toHaveBeenCalledTimes(search.includes("code=") ? 1 : 0);
     completeEmailSignIn();
     await expect(getWorkspaceAuth()).resolves.toEqual({ auth });
     expect(replaceState).toHaveBeenLastCalledWith({ fixture: true }, "", "https://marketquest.example/");
   },
 );
+
+it("shows a clear admission denial if Google returns to the site root without its callback marker", async () => {
+  const { exchangeCodeForSession, replaceState } = googleReturn(
+    "#error=access_denied&error_description=Registration%20is%20limited%20to%20approved%20learners.",
+  );
+  Object.assign(window, { sessionStorage: { getItem: () => String(Date.now()), removeItem: vi.fn() } });
+  const { getWorkspaceAuth } = await import("../components/auth");
+  await expect(getWorkspaceAuth()).rejects.toThrow("This Google account is not approved");
+  expect(exchangeCodeForSession).not.toHaveBeenCalled();
+  expect(replaceState).toHaveBeenCalledWith(
+    { fixture: true }, "", "https://marketquest.example/?oauth=google&google_status=restricted",
+  );
+});

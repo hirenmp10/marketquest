@@ -62,7 +62,7 @@ export default function Quests() {
           "-minute daily target. Work through today’s activities at your pace."
         }
       />
-      <DailySession />
+      <div data-tour-anchor="daily"><DailySession /></div>
       <div className="dashboard-grid">
         <section className="panel feature">
           <div className="quest-progress">

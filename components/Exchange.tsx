@@ -103,7 +103,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
         </div>
         <section className="panel feature">
           <div className="cardhead">
-            <h2>Holdings & exposure</h2>
+            <h2 data-tour-anchor="wallet">Holdings & exposure</h2>
             <button className="textlink" onClick={() => go("market")}>
               Open market
               <ArrowUpRight size={14} />
@@ -293,7 +293,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
         </details>
       </section>
       <section className="panel feature">
-        <h2>Company directory</h2>
+        <h2 data-tour-anchor="company">Company directory</h2>
         <div className="filters">
           <label className="search">
             <Search size={16} />

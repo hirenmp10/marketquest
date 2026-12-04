@@ -1,3 +1,4 @@
+import { onboardingCommand, readOnboarding } from "@/lib/onboarding";
 import { independentGameResults } from "@/lib/game-operations";
 import { prepareDaily, gradeDaily } from "@/lib/daily";
 import { observations } from "@/lib/observations";
@@ -70,6 +71,30 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
     case "news":
     case "state":
       return null;
+    case "onboarding": {
+      const update = onboardingCommand.parse(data);
+      const [current] = await tx.rows<{ preferences: string }>(
+        "SELECT preferences FROM profiles WHERE id=?", [id],
+      );
+      const prefs = JSON.parse(current.preferences);
+      const previous = readOnboarding(prefs.onboarding);
+      if ((previous?.revision ?? null) !== update.revision)
+        return { conflict: true };
+      if (update.choices) {
+        const { interests, ...choices } = update.choices;
+        Object.assign(prefs, choices, {
+          topics: [...new Set(interests)].join(", "),
+          track: choices.level === "Beginner" ? "Guided fundamentals" : "Applied practice",
+        });
+      }
+      prefs.onboarding = JSON.stringify({
+        step: update.step,
+        status: update.status,
+        revision: (previous?.revision ?? -1) + 1,
+      });
+      await tx.run("UPDATE profiles SET preferences=? WHERE id=?", [JSON.stringify(prefs), id]);
+      return { conflict: false };
+    }
     case "profile": {
       const p = profile.parse(data);
       if (avatarXp[p.avatar]) {
@@ -90,7 +115,8 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
         share: number;
         adult: number;
         onboarded: number;
-      }>("SELECT share,adult,onboarded FROM profiles WHERE id=?", [id]);
+        preferences: string;
+      }>("SELECT share,adult,onboarded,preferences FROM profiles WHERE id=?", [id]);
       for (const [kind, value] of [
         ["share", p.share],
         ["adult", p.adult],
@@ -109,6 +135,7 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
         [
           p.name,
           JSON.stringify({
+            ...JSON.parse(old.preferences),
             ...p,
             remind: p.remind ? "on" : "off",
             track:

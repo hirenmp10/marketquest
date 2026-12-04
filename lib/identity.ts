@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { checkPreviewRequest, PreviewKeyRequired } from "./preview";
 import { DomainError, mode, type Tx } from "./db";
+import { firstOnboarding } from "./onboarding";
 import type { NextRequest } from "next/server";
 export const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex");
@@ -69,8 +70,8 @@ export async function identify(
     token = randomBytes(32).toString("hex");
   }
   await tx.run(
-    "INSERT INTO profiles(id,created) VALUES(?,?) ON CONFLICT DO NOTHING",
-    [id, new Date().toISOString()],
+    "INSERT INTO profiles(id,created,preferences) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+    [id, new Date().toISOString(), verified ? JSON.stringify({ onboarding: JSON.stringify(firstOnboarding) }) : "{}"],
   );
   await tx.run(
     "INSERT INTO wallets(owner,cash) VALUES(?,10000000) ON CONFLICT DO NOTHING",

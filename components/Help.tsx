@@ -1,0 +1,60 @@
+"use client";
+
+import { useContext, useState } from "react";
+import { readOnboarding } from "@/lib/onboarding";
+import { Context, PageHead } from "./shared";
+
+const guide = [
+  { title: "Getting started", entries: [
+    ["Create an account", "Choose Create account, enter your email and a password, confirm that you meet the age and consent requirements, and open the verification email before signing in. In an invitation-only workspace, use an approved identity."],
+    ["Google sign-in", "If Continue with Google is available, select the age-and-consent checkbox, then use the Google account approved for this workspace. To keep an existing learner, choose the verified address already associated with your account. Complete the Google flow in the same browser."],
+    ["Email and password", "Use the verified email you registered with. Sign out before switching accounts, especially on a shared device. Your learner progress is saved to your account."],
+    ["Recover your account", "Choose Forgot password? and follow the email link in your browser. Open the newest link if an older link has expired. Check spam and verify the address if the email is missing."],
+    ["Install on Android or iPhone", "On Android, open the workspace in Chrome and use Install app or Add to Home screen. On iPhone, open it in Safari, tap Share, then Add to Home Screen. Sign in with the same account to see your saved progress. Account activity requires a connection."],
+  ] },
+  { title: "Learning and practice", entries: [
+    ["Dashboard and Academy", "See XP, completed lessons, streak and available virtual cash on the dashboard. Academy has 12 learning worlds. Complete the previous topic to unlock the next one and use mastery assessments to revisit skills."],
+    ["Quests and AI mentor", "Find your next daily challenge and revision in Quests. Ask the AI mentor for a concept explanation and check important information against your lesson material."],
+    ["Learning preferences", "Set your goals, daily study time and interests in Profile & settings. Restart the tour from this guide any time."],
+  ] },
+  { title: "Virtual money", entries: [
+    ["Market simulator and Portfolio", "New learners begin with ₹1,00,000 in fictional funds. Explore companies, inspect charts and choose your own virtual buy or sell orders. Portfolio shows available cash, positions, gains and losses. No trades use real money."],
+    ["Finance lab", "Use calculators to compare savings, loan and investment scenarios. Results illustrate assumptions and do not predict actual returns."],
+  ] },
+  { title: "Community and account security", entries: [
+    ["Friends league", "Eligible adults can opt into private learning leagues. Review your sharing preferences before joining or inviting someone."],
+    ["Profile, privacy and sign-out", "Manage study preferences, reminders, sharing, passwords and sign-out in Profile & settings. Use Terms & privacy for information about what the workspace stores."],
+  ] },
+];
+
+export default function Help() {
+  const game = useContext(Context);
+  const [query, setQuery] = useState("");
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const sections = guide.map(({ entries, title }) => ({
+    title,
+    entries: entries.filter(([heading, content]) => terms.every((term) => (title + " " + heading + " " + content).toLowerCase().includes(term))),
+  })).filter(({ entries }) => entries.length);
+  const progress = readOnboarding(game?.s.profile.preferences.onboarding);
+  return (
+    <>
+      <PageHead eyebrow="MARKETQUEST" title="Help & User Guide" sub="Find a feature, get help signing in, or take the tour again." />
+      <section className="panel feature form guide-search">
+        <label>Search the guide<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try password, portfolio or Android" /></label>
+        {game && <div className="tour-controls">
+          {progress?.status === "paused" && <button type="button" disabled={game.busy} onClick={() => void game.cmd("onboarding", { revision: progress.revision, step: progress.step, status: "active" })}>Resume tutorial</button>}
+          <button type="button" disabled={game.busy} onClick={() => void game.cmd("onboarding", { revision: progress?.revision ?? null, step: 0, status: "active" })}>Restart tutorial</button>
+        </div>}
+      </section>
+      <div className="guide-results" aria-live="polite">
+        {!sections.length && <p>No matching articles. Try a shorter search.</p>}
+        {sections.map(({ title, entries }) => (
+          <section className="panel feature guide-section" key={title}>
+            <h2>{title}</h2>
+            {entries.map(([heading, body]) => <details key={heading} open={terms.length ? true : undefined}><summary>{heading}</summary><p>{body}</p></details>)}
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}

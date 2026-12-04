@@ -98,3 +98,9 @@ Google's Testing audience can exempt basic OpenID Connect scopes from its test-u
 The [Google OAuth pilot runbook](GOOGLE_OAUTH_PILOT.md) covers the loopback GoTrue test and hosted pilot requirements. The admission policy denies new accounts when the active privacy notice version is missing or differs from the recorded consent.
 
 The pilot workspace now waits for an explicit Google PKCE exchange before fetching learner data. A failed callback keeps the sign-in page open even if the browser has a previous session. The isolated browser regression exercises a delayed successful exchange and a failed callback with a session already stored. Live Google linking still requires the approved learner to complete the provider flow.
+
+### Pilot onboarding and guide
+
+New hosted profiles start with a server-owned onboarding marker. Profiles created before this change can start the tour from Help & User Guide. Saved steps and learning preferences live in the learner's existing preferences record. A revision check prevents stale devices from overwriting a newer step. The tour does not place trades or award XP. The guide is searchable from sign-in and the authenticated workspace.
+
+The pilot keeps the sign-in page in a session-checking state until the first authenticated snapshot resolves. If Google redirects to the Site URL without the callback marker, the originating browser still recognizes a pending Google return. Approved registration, denial, and the existing learner's stored account and wallet were checked in the isolated database. The existing learner's Auth identity still needs a successful Google link before production rollout.
