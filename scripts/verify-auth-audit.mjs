@@ -551,6 +551,69 @@ try {
     "real recovery email, password reset, reused and invalid recovery link",
   );
 
+  // Simulate the provider exchange while a different learner's real session
+  // is still stored. The resulting workspace must load the exchanged identity.
+  const returning = await openDevice();
+  await login(returning, secondEmail, password);
+  const payload = await authCall("/token?grant_type=password", {
+    email,
+    password: newPassword,
+  });
+  assert.equal(payload.status, 200);
+  const linkedSession = await payload.json();
+  async function storeVerifier() {
+    await returning.evaluate(() => {
+      const key = Object.keys(localStorage).find((name) =>
+        /^sb-.*-auth-token$/.test(name),
+      );
+      if (!key) throw Error("Expected a stored browser session");
+      localStorage.setItem(key + "-code-verifier", JSON.stringify("fixture-verifier"));
+    });
+  }
+  await storeVerifier();
+  const tokens = [];
+  returning.on("request", (r) => {
+    if (new URL(r.url()).pathname === "/api/game") tokens.push(r.headers().authorization);
+  });
+  let releaseExchange;
+  const exchangeGate = new Promise((resolve) => { releaseExchange = resolve; });
+  await returning.route("**/auth/v1/token?grant_type=pkce", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    const { auth_code: code } = route.request().postDataJSON();
+    const approved = code === "fixture-code";
+    if (approved) await exchangeGate;
+    await route.fulfill({
+      status: approved ? 200 : 400,
+      headers: { "access-control-allow-origin": app },
+      json: approved ? linkedSession : { code: "bad_code_verifier", msg: "Fixture rejection" },
+    });
+  });
+  const exchangeRequest = returning.waitForRequest((r) =>
+    r.url().includes("grant_type=pkce") && r.method() === "POST",
+  );
+  await returning.goto(app + "/?oauth=google&code=fixture-code", { waitUntil: "domcontentloaded" });
+  await exchangeRequest;
+  try {
+    assert.equal(await dashboard(returning).count(), 0);
+    assert.deepEqual(tokens, []);
+  } finally {
+    releaseExchange();
+  }
+  await returning.getByRole("heading", { name: /Welcome back, Audit Learner/ }).waitFor();
+  assert.ok(tokens.length > 0);
+  assert.ok(tokens.every((token) => token === "Bearer " + linkedSession.access_token));
+
+  await storeVerifier();
+  tokens.length = 0;
+  await returning.goto(app + "/?oauth=google&code=rejected-code");
+  await returning.getByRole("alert").getByText(/Google sign-in couldn’t be completed/).waitFor();
+  assert.deepEqual(tokens, []);
+  await returning.reload();
+  await returning.getByRole("alert").getByText(/Google sign-in couldn’t be completed/).waitFor();
+  assert.equal(await dashboard(returning).count(), 0);
+  assert.deepEqual(tokens, []);
+  passed.push("Google callback waits for the exchanged learner and blocks a stale workspace after failure and reload");
+
   const deletion = await openDevice();
   await login(deletion, email, newPassword);
   await deletion.goto(app + "/profile");

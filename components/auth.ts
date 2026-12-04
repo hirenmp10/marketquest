@@ -15,7 +15,7 @@ const query =
   typeof window === "undefined"
     ? null
     : new URLSearchParams(window.location.search);
-const googleCallback = query?.get("oauth") === "google" && query.has("code");
+const googleCallback = query?.get("oauth") === "google";
 const callbackError = callback?.get("error_code") ?? query?.get("error_code");
 export const expiredLink =
   callbackError === "otp_expired"
@@ -25,13 +25,34 @@ export const expiredLink =
     : null;
 
 let client: Promise<SupabaseClient> | undefined;
+let googleExchange: Promise<boolean> | undefined;
+let emailSignInCompleted = false;
 
-export async function getAuth() {
+export class GoogleSignInError extends Error {
+  constructor() {
+    super("Google sign-in couldn’t be completed. Try again or sign in with email.");
+  }
+}
+
+function cleanGoogleCallback(complete: boolean) {
+  const current = new URL(window.location.href);
+  for (const key of ["code", "sb_flow_id", "error", "error_code", "error_description"])
+    current.searchParams.delete(key);
+  // A failed callback must remain blocked after reload, including when an
+  // earlier session is still stored in the browser.
+  if (complete) current.searchParams.delete("oauth");
+  current.hash = "";
+  window.history.replaceState(window.history.state, "", current.href);
+}
+
+async function getAuthClient() {
   if (!url || !key) return null;
   client ??= import("@supabase/supabase-js")
     .then(({ createClient }) =>
       createClient(url, key, {
-        auth: { flowType: googleCallback ? "pkce" : "implicit" },
+        auth: googleCallback
+          ? { flowType: "pkce", detectSessionInUrl: false, skipAutoInitialize: true }
+          : { flowType: "implicit" },
       }),
     )
     .catch((error: unknown) => {
@@ -39,6 +60,42 @@ export async function getAuth() {
       throw error;
     });
   return client;
+}
+
+export async function getAuth() {
+  const auth = await getAuthClient();
+  if (!auth || !googleCallback || emailSignInCompleted) return auth;
+  googleExchange ??= (async () => {
+    const code = query?.get("code");
+    let complete = false;
+    try {
+      if (code && !callbackError && !query?.has("error") && !callback?.has("error")) {
+        const result = await auth.auth.exchangeCodeForSession(code);
+        complete = !result.error && Boolean(result.data.session);
+      }
+    } catch {
+      complete = false;
+    }
+    cleanGoogleCallback(complete);
+    await auth.auth.initialize();
+    return complete;
+  })();
+  await googleExchange;
+  return auth;
+}
+
+export async function getWorkspaceAuth() {
+  const auth = await getAuth();
+  if (!googleExchange) return auth;
+  if (!(await googleExchange) && !emailSignInCompleted)
+    throw new GoogleSignInError();
+  return auth;
+}
+
+export function completeEmailSignIn() {
+  if (!googleCallback) return;
+  emailSignInCompleted = true;
+  cleanGoogleCallback(true);
 }
 
 export async function isRecoverySession() {

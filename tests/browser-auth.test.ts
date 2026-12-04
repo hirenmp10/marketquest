@@ -51,19 +51,59 @@ it("starts Google with PKCE and a same-origin callback while leaving email links
   });
 });
 
-it("uses PKCE on a Google code callback without converting regular recovery", async () => {
+function googleReturn(search: string) {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://fixture.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "fixture");
+  const location = new URL("https://marketquest.example/" + search);
+  const replaceState = vi.fn();
+  const exchangeCodeForSession = vi.fn();
+  const auth = { exchangeCodeForSession, initialize: vi.fn().mockResolvedValue({ error: null }) };
   vi.stubGlobal("window", {
-    location: new URL(
-      "https://marketquest.example/?oauth=google&code=fixture-code",
-    ),
+    location,
+    history: { state: { fixture: true }, replaceState },
   });
-  const { getAuth } = await import("../components/auth");
-  await getAuth();
+  fake.createClient.mockReturnValue({ auth });
+  return { auth, replaceState, exchangeCodeForSession };
+}
+
+it("makes concurrent workspace callers wait for a single explicit Google exchange", async () => {
+  const { auth, exchangeCodeForSession, replaceState } = googleReturn(
+    "?oauth=google&code=fixture-code&campaign=pilot",
+  );
+  let finish!: () => void;
+  exchangeCodeForSession.mockReturnValue(new Promise((resolve) => {
+    finish = () => resolve({ data: { session: { user: { id: "linked" } } }, error: null });
+  }));
+  const { getWorkspaceAuth } = await import("../components/auth");
+  const opened = vi.fn();
+  const first = getWorkspaceAuth().then(opened);
+  const second = getWorkspaceAuth().then(opened);
+  await vi.waitFor(() => expect(exchangeCodeForSession).toHaveBeenCalledWith("fixture-code"));
+  expect(opened).not.toHaveBeenCalled();
+  expect(auth.initialize).not.toHaveBeenCalled();
   expect(fake.createClient).toHaveBeenCalledWith(
     "https://fixture.supabase.co",
     "fixture",
-    { auth: { flowType: "pkce" } },
+    { auth: { flowType: "pkce", detectSessionInUrl: false, skipAutoInitialize: true } },
   );
+  finish();
+  await Promise.all([first, second]);
+  expect(exchangeCodeForSession).toHaveBeenCalledTimes(1);
+  expect(opened).toHaveBeenCalledTimes(2);
+  expect(replaceState).toHaveBeenCalledWith({ fixture: true }, "", "https://marketquest.example/?campaign=pilot");
 });
+
+it.each(["?oauth=google&code=bad-code", "?oauth=google#error=access_denied", "?oauth=google"])(
+  "does not let a failed Google return open the stored workspace (%s)",
+  async (search) => {
+    const { auth, exchangeCodeForSession, replaceState } = googleReturn(search);
+    exchangeCodeForSession.mockResolvedValue({ data: { session: null }, error: new Error("Rejected") });
+    const { completeEmailSignIn, getWorkspaceAuth, GoogleSignInError } = await import("../components/auth");
+    await expect(getWorkspaceAuth()).rejects.toBeInstanceOf(GoogleSignInError);
+    expect(replaceState).toHaveBeenCalledWith({ fixture: true }, "", "https://marketquest.example/?oauth=google");
+    expect(exchangeCodeForSession).toHaveBeenCalledTimes(search.includes("code=") ? 1 : 0);
+    completeEmailSignIn();
+    await expect(getWorkspaceAuth()).resolves.toEqual({ auth });
+    expect(replaceState).toHaveBeenLastCalledWith({ fixture: true }, "", "https://marketquest.example/");
+  },
+);

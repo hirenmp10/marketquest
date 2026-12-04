@@ -39,7 +39,9 @@ import { titles, views, type View } from "./navigation";
 import type { State } from "@/lib/state";
 import Link from "next/link";
 import {
-  getAuth,
+  completeEmailSignIn,
+  getWorkspaceAuth,
+  GoogleSignInError,
   hasAuthConfig,
   isRecoverySession,
   openedRecoveryLink,
@@ -77,7 +79,7 @@ async function request(
   previewKey?: string,
   hosted = false,
 ) {
-  const auth = hosted ? await getAuth() : null;
+  const auth = hosted ? await getWorkspaceAuth() : null;
   const authResult = await auth?.auth.getSession();
   if (
     authResult?.error &&
@@ -232,7 +234,8 @@ export default function Game({
         .catch((reason: unknown) => {
           if (generation !== authGeneration.current) return;
           setError(
-            reason instanceof Error && reason.message.includes("HTTP")
+            reason instanceof GoogleSignInError ||
+              (reason instanceof Error && reason.message.includes("HTTP"))
               ? reason.message
               : "The workspace did not respond. Check your connection and retry.",
           );
@@ -245,7 +248,7 @@ export default function Game({
     let active = true;
     let unsubscribe: (() => void) | undefined;
     let owner: string | undefined;
-    void getAuth()
+    void getWorkspaceAuth()
       .then((auth) => {
         if (!auth || !active) return;
         const { data } = auth.auth.onAuthStateChange((event, session) => {
@@ -420,6 +423,7 @@ export default function Game({
           </div>
           <AuthPanel
             onDone={() => {
+              completeEmailSignIn();
               setSignInRequired(false);
               setError("");
               return start();
