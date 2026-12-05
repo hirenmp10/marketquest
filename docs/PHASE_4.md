@@ -1,8 +1,10 @@
 # MarketQuest Phase 4 pilot
 
-Phase 4 is running on the [isolated test site](https://marketquest-auth-test.vercel.app)
-from application commit `e484a9a`. Production remains on `316ffd1`. The app
-uses the existing schema and curriculum. No migrations are required.
+The [permanent production site](https://marketquest-two.vercel.app) serves the
+approved Phase 4 application at `ab2428c`, Vercel deployment
+`dpl_8fkiLT5NAkq9KEaiedgEFC8omnvk`. The [isolated test site](https://marketquest-auth-test.vercel.app)
+is the only origin eligible for live Gemini. Both use the existing schemas.
+No migration was required.
 
 ## Learning and simulation
 
@@ -68,7 +70,7 @@ Use a dedicated unbilled AI Studio project. Save `GEMINI_API_KEY` as a sensitive
 server-only variable on the isolated Vercel project. Use these build and runtime
 settings for the isolated candidate:
 
-| Setting | Pilot value |
+| Setting | Higher quota candidate |
 | --- | --- |
 | `AI_PROVIDER` | `gemini` |
 | `AI_MODEL` | `gemini-3.1-flash-lite` |
@@ -76,20 +78,29 @@ settings for the isolated candidate:
 | `AI_GEMINI_ADULT_AUDIENCE_CONFIRMED` | `true` for the isolated adult admission list |
 | `AI_GEMINI_UNBILLED_CONFIRMED` | `true` only after checking the project |
 | `AI_PAID_CALLS_ENABLED` | `false` |
-| `AI_GEMINI_MAX_RPM` | `1` |
-| `AI_GEMINI_MAX_TPM` | `8000` conservatively reserved per minute |
-| `AI_MAX_DAILY_REQUESTS` | `4` per project day |
-| `AI_MAX_REQUESTS_PER_USER` | `3` per learner day |
-| `AI_DAILY_BUDGET` | `16000` reserved tokens |
+| `AI_GEMINI_MAX_RPM` | `10` rolling requests per minute |
+| `AI_GEMINI_MAX_TPM` | `100000` conservatively reserved rolling tokens per minute |
+| `AI_MAX_DAILY_REQUESTS` | `300` per project day |
+| `AI_MAX_REQUESTS_PER_USER` | `20` per learner day |
+| `AI_DAILY_BUDGET` | `600000` tokens |
 | `NEXT_PUBLIC_GEMINI_PILOT` | `true` in the isolated build |
 
 The model metadata returned input and output ceilings of 1,048,576 and
 65,536 tokens. MarketQuest caps the output at 1,250 tokens, checks project
 request and token ceilings before sending, and resets its project request
-counter on Pacific time. AI Studio displays the active provider limits for
-the owner's project. Lower the app ceilings when the assigned quota is lower.
-The application cannot inspect Cloud Billing from an API key. The tested
-settings depend on the operator's confirmation that the key is unbilled.
+counter on Pacific time. The learner request limit and shared token budget
+reset at midnight IST. A 15-second spacing rule gives other learners a
+chance to use the shared capacity. Provider quota errors pause new calls
+for a minute. Mentor replies can be reused for 30 days with consent and
+current admission. Cache hits use zero new Gemini quota.
+
+The operator reported 15 RPM, 250,000 TPM, and 500 RPD on the Free Tier
+in Default Gemini Project. Confirm that the stored key belongs to that project
+before promoting the higher quota deployment. The authenticated Google
+`keys.lookupKey` API requires project IAM and an OAuth identity. Alternatively,
+compare a SHA-256 fingerprint from the project owner with the server-only
+secret in the isolated build using `MQ_GEMINI_EXPECTED_SHA256` as a build-only
+input. The probe logs only whether the values matched.
 [Google pricing](https://ai.google.dev/gemini-api/docs/pricing) ·
 [Google rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) ·
 [Google terms](https://ai.google.dev/gemini-api/terms)
@@ -111,9 +122,8 @@ row can include earlier manual checks.
 
 ## Production rollout and rollback
 
-Wait for approval before changing the permanent production website. Compare
-the release candidate against the production deployment, preserve the current
-production project and deploy with domain assignment skipped first. Use
+The approved rollout preserved the current production project and staged
+the candidate with domain assignment skipped before promotion. Use
 `NEXT_PUBLIC_GOOGLE_ENABLED=false`, `NEXT_PUBLIC_GEMINI_PILOT=false`,
 `AI_GEMINI_FREE_TIER_ENABLED=false`, and `AI_PAID_CALLS_ENABLED=false` for
 the first production release. Leave the production Google provider disabled.

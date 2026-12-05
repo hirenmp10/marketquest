@@ -4,7 +4,9 @@ import { dayIST, objectives, worlds } from "./curriculum";
 import { createLesson, lessonSchema, type Lesson } from "./lessons";
 import { DomainError, mode, transaction, type Tx } from "./db";
 import { geminiPilotConsent } from "./gemini-pilot";
+import { geminiQuota, geminiQuotaLimits, pauseGemini, reserveGeminiQuota } from "./gemini-quota";
 export const promptVersion = "teacher-2";
+export const generationPending = Symbol("generation pending");
 const rewrite = z
   .object({
     explanation: z.string().min(20).max(1800),
@@ -20,12 +22,8 @@ export type TeacherProvider = {
 };
 const maxOutput = 1250;
 const freeModel = "gemini-3.1-flash-lite";
-const freeDailyCeiling = 12;
-const freeMinuteCeiling = 2;
-const freeTokenCeiling = 8_000;
 const pilotOrigin = "https://marketquest-auth-test.vercel.app";
 const pilotSupabase = "https://qpfuhlnnlrhvnxakzvld.supabase.co";
-const pacificDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" });
 
 async function pilotLearner(tx: Tx, owner: string) {
   const [row] = await tx.rows<{ admitted: boolean }>(
@@ -46,6 +44,15 @@ async function pilotLearner(tx: Tx, owner: string) {
 export async function geminiPilotAllowed(owner: string) {
   if (aiConfiguration().tier !== "gemini-free") return false;
   return transaction((tx) => pilotLearner(tx, owner)).catch(() => false);
+}
+
+export async function geminiPilotStatus(owner: string) {
+  if (aiConfiguration().tier !== "gemini-free") return null;
+  return transaction(async (tx) => {
+    if (!(await pilotLearner(tx, owner))) return null;
+    const { limits, remaining, retryAfterMs, paused } = await geminiQuota(tx, owner);
+    return { limits, remaining, retryAfterMs, paused };
+  }).catch(() => null);
 }
 
 export function aiConfiguration() {
@@ -76,11 +83,8 @@ export function aiConfiguration() {
     tier: ready ? tier : "offline",
     provider: provider === "gemini" || provider === "openai" ? provider : null,
     model: model || null,
-    dailyTokens: Number(process.env.AI_DAILY_BUDGET || 0),
-    dailyRequests: Math.min(
-      Number(process.env.AI_MAX_DAILY_REQUESTS || (free ? freeDailyCeiling : 100)),
-      free ? freeDailyCeiling : Infinity,
-    ),
+    dailyTokens: free ? geminiQuotaLimits().tokensPerDay : Number(process.env.AI_DAILY_BUDGET || 0),
+    dailyRequests: free ? geminiQuotaLimits().requestsPerDay : Number(process.env.AI_MAX_DAILY_REQUESTS || 100),
   };
 }
 
@@ -184,58 +188,49 @@ export async function boundedCall(
 ) {
   const config = aiConfiguration();
   if (config.tier === "offline") return null;
-  const lease = await transaction(async (tx) => {
-    if (config.tier === "gemini-free") {
-      if (!pilotConsent || !(await pilotLearner(tx, owner))) return false;
-    } else if (mode() === "hosted") {
-      const [learner] = await tx.rows<{ adult: number; onboarded: number }>(
-        "SELECT adult,onboarded FROM profiles WHERE id=?",
-        [owner],
-      );
-      if (!learner?.adult || !learner.onboarded) return false;
-    }
-    const [existing] = await tx.rows<{ expires: number }>(
-      "SELECT expires FROM generation_jobs WHERE key=?",
-      [key],
-    );
-    if (existing && existing.expires > Date.now()) return false;
-    await tx.run(
-      "INSERT INTO generation_jobs VALUES(?,?) ON CONFLICT(key) DO UPDATE SET expires=excluded.expires",
-      [key, Date.now() + holdMs],
-    );
-    return true;
-  }).catch(() => false);
-  if (!lease) return null;
-  const attempts = config.tier === "gemini-free" ? 1 : 2;
+  const free = config.tier === "gemini-free";
+  const attempts = free ? 1 : 2;
   for (let i = 0; i < attempts; i++) {
-    const id = randomUUID(),
-      reservation =
-        Buffer.byteLength(prompt) +
-        Buffer.byteLength(JSON.stringify(schema)) +
-        maxOutput +
-        512;
+    const id = randomUUID();
+    const reservation = Buffer.byteLength(prompt) + Buffer.byteLength(JSON.stringify(schema)) + maxOutput + 512;
     const permitted = await transaction(async (tx) => {
-      const [kill] = await tx.rows<{ value: string }>(
-        "SELECT value FROM settings WHERE key='ai_disabled'",
-      );
-      if (kill?.value === "true") return false;
-      const [usage] = await tx.rows<{
-        tokens: number;
-        requests: number;
-        total: number;
-      }>(
-        "SELECT COALESCE(SUM(tokens),0) AS tokens,COUNT(CASE WHEN owner=? THEN 1 END) AS requests,COUNT(*) AS total FROM ai_usage WHERE day=?",
-        [owner, dayIST()],
-      );
-      if (!(
-        Number(usage.tokens) + reservation <= config.dailyTokens &&
-        Number(usage.total) < config.dailyRequests &&
-        Number(usage.requests) <
-          Number(process.env.AI_MAX_REQUESTS_PER_USER || 4)
-      ))
-        return false;
-      if (config.tier === "gemini-free" && !(await reserveFreeQuota(tx, reservation, config.dailyRequests)))
-        return false;
+      if (i === 0) {
+        if (free) {
+          if (!pilotConsent || !(await pilotLearner(tx, owner))) return false;
+        } else if (mode() === "hosted") {
+          const [learner] = await tx.rows<{ adult: number; onboarded: number }>(
+            "SELECT adult,onboarded FROM profiles WHERE id=?",
+            [owner],
+          );
+          if (!learner?.adult || !learner.onboarded) return false;
+        }
+        const [existing] = await tx.rows<{ expires: number }>(
+          "SELECT expires FROM generation_jobs WHERE key=?",
+          [key],
+        );
+        if (existing && existing.expires > Date.now()) return generationPending;
+      }
+      if (free) {
+        if (!(await reserveGeminiQuota(tx, owner, reservation))) return false;
+      } else {
+        const [kill] = await tx.rows<{ value: string }>(
+          "SELECT value FROM settings WHERE key='ai_disabled'",
+        );
+        if (kill?.value === "true") return false;
+        const [usage] = await tx.rows<{ tokens: number; requests: number; total: number }>(
+          "SELECT COALESCE(SUM(tokens),0) AS tokens,COUNT(CASE WHEN owner=? THEN 1 END) AS requests,COUNT(*) AS total FROM ai_usage WHERE day=?",
+          [owner, dayIST()],
+        );
+        if (!(Number(usage.tokens) + reservation <= config.dailyTokens &&
+              Number(usage.total) < config.dailyRequests &&
+              Number(usage.requests) < Number(process.env.AI_MAX_REQUESTS_PER_USER || 4)))
+          return false;
+      }
+      if (i === 0)
+        await tx.run(
+          "INSERT INTO generation_jobs VALUES(?,?) ON CONFLICT(key) DO UPDATE SET expires=excluded.expires",
+          [key, Date.now() + holdMs],
+        );
       await tx.run("INSERT INTO ai_usage VALUES(?,?,?,?,?)", [
         id,
         owner,
@@ -258,7 +253,8 @@ export async function boundedCall(
         paise,
       ]);
       return true;
-    });
+    }).catch(() => false);
+    if (permitted === generationPending) return generationPending;
     if (!permitted) return null;
     try {
       const result = await provider.generate(prompt, schema);
@@ -274,37 +270,13 @@ export async function boundedCall(
           ]),
         );
       return result.value;
-    } catch {
+    } catch (error) {
+      if (free && typeof error === "object" && error !== null && "status" in error && Number(error.status) === 429)
+        await transaction((tx) => pauseGemini(tx)).catch(() => {});
       if (i + 1 < attempts) await new Promise((r) => setTimeout(r, 450));
     }
   }
   return null;
-}
-
-async function reserveFreeQuota(tx: Tx, reservation: number, dailyLimit: number) {
-  const now = new Date();
-  const minute = Math.floor(now.getTime() / 60_000);
-  const day = Number(pacificDate.format(now).replaceAll("-", ""));
-  const buckets = [
-    { key: "gemini-free/project-minute", slot: minute, delta: 1, limit: Math.min(Number(process.env.AI_GEMINI_MAX_RPM ?? 1), freeMinuteCeiling) },
-    { key: "gemini-free/project-tokens", slot: minute, delta: reservation, limit: Math.min(Number(process.env.AI_GEMINI_MAX_TPM ?? freeTokenCeiling), freeTokenCeiling) },
-    { key: "gemini-free/project-day", slot: day, delta: 1, limit: dailyLimit },
-  ];
-  const rows = await tx.rows<{ key: string; slot: number; count: number }>(
-    "SELECT key,slot,count FROM rate_limits WHERE key IN (?,?,?)",
-    buckets.map(({ key }) => key),
-  );
-  const next = buckets.map((bucket) => {
-    const current = rows.find((row) => row.key === bucket.key && Number(row.slot) === bucket.slot);
-    return { ...bucket, count: Number(current?.count ?? 0) + bucket.delta };
-  });
-  if (next.some(({ count, limit }) => !(count <= limit))) return false;
-  for (const { key, slot, count } of next)
-    await tx.run(
-      "INSERT INTO rate_limits VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET slot=excluded.slot,count=excluded.count",
-      [key, slot, count],
-    );
-  return true;
 }
 
 export async function prepareDraft(owner: string, id: string) {
@@ -364,6 +336,7 @@ export async function prepareDraft(owner: string, id: string) {
     schema,
     provider,
   );
+  if (value === generationPending) return "Lesson draft is already being prepared";
   if (value) {
     try {
       const lesson = validateGenerated(info.base, value);
@@ -528,10 +501,11 @@ export async function adaptiveMentor(
       ]),
     )
     .digest("hex");
+  const since = dayIST(new Date(Date.now() - 30 * 86_400_000));
   const [cached] = await transaction((tx) =>
     tx.rows<{ body: string }>(
-      "SELECT body FROM tutor_notes WHERE owner=? AND key=?",
-      [owner, key],
+      "SELECT body FROM tutor_notes WHERE owner=? AND key=? AND created>=?",
+      [owner, key, since],
     ),
   );
   const schema = {
@@ -591,7 +565,7 @@ export async function adaptiveMentor(
   }
   if (!cached)
     await transaction((tx) =>
-      tx.run("INSERT INTO tutor_notes VALUES(?,?,?,?) ON CONFLICT DO NOTHING", [
+      tx.run("INSERT INTO tutor_notes VALUES(?,?,?,?) ON CONFLICT(owner,key) DO UPDATE SET body=excluded.body,created=excluded.created", [
         owner,
         key,
         JSON.stringify(checked.data),

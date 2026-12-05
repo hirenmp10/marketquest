@@ -7,11 +7,12 @@ import { identify } from "../lib/identity";
 import { prepareDaily } from "../lib/daily";
 import { runSchedule } from "../lib/notifications";
 
-const gemini = vi.hoisted(() => ({ generate: vi.fn() }));
+const gemini = vi.hoisted(() => ({ generate: vi.fn(), pending: Symbol("generation pending") }));
 vi.mock("../lib/ai", () => ({
   aiConfiguration: () => ({ tier: "gemini-free" }),
   configuredProvider: () => gemini,
   boundedCall: () => gemini.generate(),
+  generationPending: gemini.pending,
 }));
 
 let owner: string;
@@ -44,4 +45,16 @@ it("prepares daily plans from the curriculum while Gemini is down or over quota"
   expect(await runSchedule(nextDay, null)).toMatchObject({ prepared: 1, failed: 0 });
   expect(await runSchedule(nextDay, null)).toMatchObject({ prepared: 0, failed: 0 });
   expect(gemini.generate).toHaveBeenCalledOnce();
+});
+
+it("keeps the draft unstarted when another device is generating the same session", async () => {
+  const date = new Date("2026-12-12T13:00:00Z");
+  gemini.generate.mockResolvedValueOnce(gemini.pending);
+  await expect(prepareDaily(owner, date, true, true)).rejects.toMatchObject({ status: 409 });
+  const [saved] = await transaction((tx) => tx.rows<{ opened: number }>(
+    "SELECT opened FROM daily_sessions WHERE owner=? AND day=?",
+    [owner, "2026-12-12"],
+  ));
+  expect(saved.opened).toBe(0);
+  expect((await prepareDaily(owner, date, true, true)).source).toBe("Offline curriculum studio");
 });

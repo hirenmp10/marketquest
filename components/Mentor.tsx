@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Send, MessageSquare } from "lucide-react";
 import { useGame, PageHead, Chip } from "./shared";
 import { geminiPilotConsent } from "@/lib/gemini-pilot";
+import { GeminiQuota, useGeminiQuota } from "./GeminiQuota";
 type Turn = { question: string; source: string; text: string };
 export default function Mentor() {
   const { cmd, busy } = useGame(),
@@ -12,6 +13,7 @@ export default function Mentor() {
     [cloudConsent, setCloudConsent] = useState(false),
     [turns, setTurns] = useState<Turn[]>([]);
   const previousQuestion = turns.at(-1)?.question;
+  const { quota, refresh } = useGeminiQuota();
   return (
     <>
       <PageHead
@@ -83,7 +85,8 @@ export default function Mentor() {
           />
           Use my learning and simulated portfolio summary in MarketQuest
         </label>
-        {process.env.NEXT_PUBLIC_GEMINI_PILOT === "true" && <label className="check">
+        {quota && <GeminiQuota quota={quota} refresh={refresh} />}
+        {quota && <label className="check">
           <input
             type="checkbox"
             checked={cloudConsent}
@@ -105,6 +108,7 @@ export default function Mentor() {
               previousQuestion,
               cloudConsent: cloudConsent ? geminiPilotConsent : undefined,
             });
+            if (cloudConsent) refresh();
             setCloudConsent(false);
             if (r) {
               setTurns((recent) => [

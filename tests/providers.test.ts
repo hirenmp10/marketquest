@@ -129,11 +129,11 @@ it("pins the free Gemini adapter to the isolated and confirmed unbilled project"
     vi.stubEnv("AI_GEMINI_ADULT_AUDIENCE_CONFIRMED", "false");
     expect(configuredProvider()).toBeNull();
     vi.stubEnv("AI_GEMINI_ADULT_AUDIENCE_CONFIRMED", "true");
-    vi.stubEnv("AI_MAX_DAILY_REQUESTS", "100");
+    vi.stubEnv("AI_MAX_DAILY_REQUESTS", "1000");
     expect(aiConfiguration()).toMatchObject({
       tier: "gemini-free",
       model: "gemini-3.1-flash-lite",
-      dailyRequests: 12,
+      dailyRequests: 300,
     });
     vi.stubEnv("AI_PAID_CALLS_ENABLED", "true");
     expect(configuredProvider()).toBeNull();

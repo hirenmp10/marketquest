@@ -4,12 +4,14 @@ import { Compass, Timer } from "lucide-react";
 import { useGame, Chip } from "./shared";
 import { objectives } from "@/lib/curriculum";
 import { geminiPilotConsent } from "@/lib/gemini-pilot";
+import { GeminiQuota, useGeminiQuota } from "./GeminiQuota";
 import type { DailySession as Session } from "@/lib/daily";
 export default function DailySession() {
   const { cmd, busy, go } = useGame(),
     [session, set] = useState<Session | null>(null),
     [picks, choose] = useState<number[]>([]),
     [cloudConsent, setCloudConsent] = useState(false);
+  const { quota, refresh } = useGeminiQuota();
   if (!session)
     return (
       <section className="panel feature daily-feature">
@@ -21,7 +23,8 @@ export default function DailySession() {
           Practise a financial decision and check your understanding. Your
           session is saved across visits.
         </p>
-        {process.env.NEXT_PUBLIC_GEMINI_PILOT === "true" && (
+        {quota && <GeminiQuota quota={quota} refresh={refresh} />}
+        {quota && (
           <label className="check">
             <input type="checkbox" checked={cloudConsent} onChange={(event) => setCloudConsent(event.target.checked)} />
             Ask Gemini to adapt this session using curriculum topics and broad
@@ -34,6 +37,7 @@ export default function DailySession() {
           disabled={busy}
           onClick={async () => {
             const r = await cmd<Session>("daily", cloudConsent ? { cloudConsent: geminiPilotConsent } : undefined);
+            if (cloudConsent) refresh();
             setCloudConsent(false);
             if (r) {
               set(r.result);
@@ -48,6 +52,7 @@ export default function DailySession() {
   return (
     <section className="panel feature form">
       <Chip>{session.source}</Chip>
+      {quota && <GeminiQuota quota={quota} refresh={refresh} />}
       <h2>
         {session.weekly
           ? "Weekly revision and mastery check"

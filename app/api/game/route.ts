@@ -26,7 +26,7 @@ import { startAssessment, gradeAssessment } from "@/lib/assessment";
 import { timeZones } from "@/lib/notifications";
 import { contribute } from "@/lib/challenges";
 import { groupAction, leaveMembership } from "@/lib/social";
-import { prepareDraft, mentorReply, adaptiveMentor } from "@/lib/ai";
+import { prepareDraft, mentorReply, adaptiveMentor, geminiPilotStatus } from "@/lib/ai";
 import { geminiPilotConsent } from "@/lib/gemini-pilot";
 import { calculators, calculate, expenseCategories } from "@/lib/finance";
 export const runtime = "nodejs";
@@ -407,6 +407,7 @@ export async function POST(req: NextRequest) {
       const consent = z.object({ cloudConsent: z.literal(geminiPilotConsent).optional() }).optional().parse(data ?? undefined);
       result = await prepareDaily(id, undefined, true, consent?.cloudConsent === geminiPilotConsent);
     }
+    if (op === "aiQuota") result = await geminiPilotStatus(id);
     if (op === "news") result = await getHeadlines();
     if (op === "observations")
       result = await observations(z.enum(["economic", "quote"]).parse(data));

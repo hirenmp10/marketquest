@@ -1,7 +1,7 @@
 // Runs only on an explicitly opted-in Vercel build for the isolated project.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
@@ -19,10 +19,16 @@ async function verify() {
   assert.equal(process.env.NEXT_PUBLIC_SUPABASE_URL, supabase);
   assert.equal(process.env.APP_ORIGIN, origin);
   assert.equal(process.env.AI_GEMINI_UNBILLED_CONFIRMED, "true");
-  assert.equal(process.env.AI_GEMINI_MAX_RPM, "1");
   assert.equal(process.env.AI_PAID_CALLS_ENABLED, "false");
   assert.equal(process.env.EMAIL_ENABLED, "false");
   assert.ok(process.env.GEMINI_API_KEY);
+  const fingerprint = process.env.MQ_GEMINI_EXPECTED_SHA256?.trim().toLowerCase();
+  if (fingerprint) {
+    assert.match(fingerprint, /^[0-9a-f]{64}$/);
+    const actual = createHash("sha256").update(process.env.GEMINI_API_KEY).digest("hex");
+    assert.ok(actual === fingerprint, "Configured secret must match the fingerprint from AI Studio");
+    console.log("Configured Gemini secret matched the independently supplied fingerprint.");
+  }
   const database = new URL(process.env.DATABASE_URL);
   assert.ok(
     database.hostname === "db." + ref + ".supabase.co" ||
@@ -134,6 +140,14 @@ async function verify() {
     await command("state");
     const blocked = await createFixture(false);
     const learner = await createFixture(true);
+    assert.equal(await command("aiQuota", blocked.token), null);
+    const beforeQuota = await command("aiQuota", learner.token);
+    assert.ok(beforeQuota?.remaining.learnerPerDay > 1);
+    assert.equal(beforeQuota.limits.requestsPerMinute, Number(process.env.AI_GEMINI_MAX_RPM));
+    assert.equal(beforeQuota.limits.requestsPerDay, Number(process.env.AI_MAX_DAILY_REQUESTS));
+    assert.equal(beforeQuota.limits.tokensPerMinute, Number(process.env.AI_GEMINI_MAX_TPM));
+    assert.equal(beforeQuota.limits.tokensPerDay, Number(process.env.AI_DAILY_BUDGET));
+    assert.equal(beforeQuota.limits.learnerPerDay, Number(process.env.AI_MAX_REQUESTS_PER_USER));
     assert.match((await ask(blocked.token, consent)).source, /^Offline/);
     assert.match((await ask(learner.token, undefined)).source, /^Offline/);
     assert.match((await ask(learner.token, true)).source, /^Offline/);
@@ -155,18 +169,18 @@ async function verify() {
     await sql`update marketquest_auth_private.approved_learners set revoked_at=now() where email=${learner.email}`;
     assert.match((await ask(learner.token, consent)).source, /^Offline/);
     await sql`update marketquest_auth_private.approved_learners set revoked_at=null where email=${learner.email}`;
-    const throttled = await ask(learner.token, consent, "In detail");
-    assert.match(throttled.source, /^Offline/);
-    assert.equal((await usage(learner.id)).length, 1, "One request per minute");
-    console.log("Cohort, scoped consent, revocation, cache and minute ceiling passed");
+    const afterQuota = await command("aiQuota", learner.token);
+    assert.equal(afterQuota.remaining.learnerPerDay, beforeQuota.remaining.learnerPerDay - 1);
+    assert.ok(afterQuota.remaining.requestsPerDay <= beforeQuota.remaining.requestsPerDay - 1);
+    assert.equal((await usage(learner.id)).length, 1, "Cache and denied requests use no new quota");
+    console.log("Cohort, scoped consent, revocation, cache and quota reporting passed");
 
     const offline = await command("daily", blocked.token, { cloudConsent: consent });
     assert.equal(offline.source, "Offline curriculum studio");
     assert.ok(offline.questions.length >= 2);
 
-    const [slot] = await sql`select slot from rate_limits where key='gemini-free/project-minute'`;
-    const wait = (Number(slot.slot) + 1) * 60_000 - Date.now() + 500;
-    if (wait > 0) await delay(wait);
+    if (afterQuota.retryAfterMs > 0) await delay(afterQuota.retryAfterMs + 500);
+    if (!afterQuota.remaining.requestsPerMinute) await delay(60_000);
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
     const yesterday = new Date(Date.parse(today + "T12:00:00Z") - 86_400_000).toISOString().slice(0, 10);
     await sql`
@@ -203,7 +217,7 @@ async function verify() {
         await client.auth.signOut({ scope: "local" });
         await sql.begin(async (tx) => {
           await tx`delete from generation_jobs where key like ${"%/" + id + "/%"}`;
-          await tx`delete from rate_limits where key=${"cmd/" + id}`;
+          await tx`delete from rate_limits where key in (${"cmd/" + id},${"gemini-free/learner-spacing/" + id})`;
           await tx`delete from marketquest_auth_private.approved_learners where email=${email}`;
           await tx`delete from auth.users where id=${id} and email=${email}`;
         });

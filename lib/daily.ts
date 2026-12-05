@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { aiConfiguration, boundedCall, configuredProvider } from "./ai";
+import { aiConfiguration, boundedCall, configuredProvider, generationPending } from "./ai";
 import { DomainError, transaction, type Tx } from "./db";
 import { objectives, dayIST, streakOf } from "./curriculum";
 import { createLesson, type Mastery } from "./lessons";
@@ -351,9 +351,11 @@ export async function prepareDaily(
       prompt,
       schema,
       provider,
-      { holdMs: 24 * 60 * 60_000, pilotConsent },
+      { pilotConsent },
     );
-    if (raw) {
+    if (raw === generationPending && open)
+      throw new DomainError("This session is being prepared. Try opening it again in a moment.", 409);
+    if (raw && raw !== generationPending) {
       let coached: Plan | undefined;
       try {
         coached = applyCoaching(plan, raw);
