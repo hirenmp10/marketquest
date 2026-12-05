@@ -85,6 +85,16 @@ export interface MarketProvider {
 }
 export const tickNow = () => Math.floor(Date.now() / 60000);
 const wave = (x: number) => Math.sin(2 * Math.PI * x);
+export function marketEventImpact(c: Company, tick: number, version: number, eventMinutes: number) {
+  if (version < 2) return 0;
+  const duration = version >= 3 ? eventMinutes : 180;
+  const event = ((Math.floor(tick / duration) % 4) + 4) % 4;
+  const company = companies.findIndex((item) => item.symbol === c.symbol) + 1;
+  const amplitude = [0.04, 0.025 * wave(company / 7), -0.055, 0.035][event];
+  const position = ((tick % duration) + duration) % duration;
+  return amplitude * Math.sin((Math.PI * position) / duration);
+}
+
 export function synthetic(
   seed = 73,
   version = 2,
@@ -96,17 +106,10 @@ export function synthetic(
     const p = ((t % 720) + 720) % 720;
     const sector =
       companies.findIndex((other) => other.sector === c.sector) + 1;
-    // Each 180-minute event starts and fades smoothly to preserve continuous prices.
-    const duration = version >= 3 ? eventMinutes : 180;
-    const event = ((Math.floor(t / duration) % 4) + 4) % 4,
-      impact = [0.04, 0.025 * wave(k / 7), -0.055, 0.035][event];
     const factor =
       version >= 2
         ? 0.035 * wave((p + s + sector * 31) / 240) +
-          impact *
-            Math.sin(
-              (Math.PI * (((t % duration) + duration) % duration)) / duration,
-            ) +
+          marketEventImpact(c, t, version, eventMinutes) +
           (version >= 3 ? 0.025 * wave((t + s + sector * 37) / 10080) : 0)
         : 0;
     return Math.max(

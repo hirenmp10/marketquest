@@ -1,3 +1,4 @@
+import { readOnboarding } from "./onboarding";
 import { settle } from "./trading";
 import { ensureDaily, prepareDaily } from "./daily";
 import { configuredProvider } from "./ai";
@@ -92,8 +93,8 @@ export function emailProvider(): NotificationProvider | null {
 }
 export async function buildReminders(tx: Tx, date: Date) {
   await seed(tx);
-  const all = await tx.rows<{ id: string; adult: number; preferences: string }>(
-    "SELECT id,adult,preferences FROM profiles WHERE onboarded=1",
+  const all = await tx.rows<{ id: string; adult: number; onboarded: number; preferences: string }>(
+    "SELECT id,adult,onboarded,preferences FROM profiles",
   );
   for (const { owner } of await tx.rows<{ owner: string }>(
     "SELECT DISTINCT owner FROM orders WHERE status='pending'",
@@ -109,12 +110,14 @@ export async function buildReminders(tx: Tx, date: Date) {
     day: string;
   }[] = [];
   for (const p of all) {
-    const prefs: Preferences = JSON.parse(p.preferences),
-      { due, day } = reminderWindow(prefs, date);
+    const prefs = JSON.parse(p.preferences) as Preferences & { onboarding?: string };
+    const tour = readOnboarding(prefs.onboarding);
+    if (!p.onboarded && tour?.status !== "complete" && tour?.status !== "skipped") continue;
+    const { due, day } = reminderWindow(prefs, date);
     const session = await ensureDaily(tx, p.id, day, prefs);
     if (session.prepared) prepared++;
     if (
-      configuredProvider() &&
+      p.adult && p.onboarded && configuredProvider() &&
       !session.opened &&
       !session.result &&
       JSON.parse(session.plan).source === "Offline curriculum studio"

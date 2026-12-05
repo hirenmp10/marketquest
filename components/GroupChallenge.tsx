@@ -78,6 +78,10 @@ export default function GroupChallenge({ g }: { g: State["groups"][number] }) {
           ))}
           <button className="secondary">Contribute plan</button>
         </form>
+        <p>
+          {c.paired} {c.paired === 1 ? "learner has" : "learners have"} completed
+          both the quiz and the practice budget this week.
+        </p>
         {c.budget.n > 0 && (
           <p>
             Group average from {c.budget.n} plans · ₹{c.budget.essentials}{" "}

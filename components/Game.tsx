@@ -466,21 +466,27 @@ export default function Game({
               Market<span>Quest</span>
             </span>
           </div>
-          {checkingSession ? (
-            <div className="signin-retry" role="status">
-              {openedGoogleReturn ? "Completing Google sign-in…" : "Checking your session…"}
+          <div className="signin-session" aria-busy={checkingSession}>
+            <div
+              className={checkingSession ? "signin-form-pending" : undefined}
+              inert={checkingSession}
+            >
+              <AuthPanel
+                onDone={() => {
+                  completeEmailSignIn();
+                  signInFeedback.current = "Signed in.";
+                  setSignInRequired(false);
+                  setError("");
+                  return start();
+                }}
+              />
             </div>
-          ) : (
-            <AuthPanel
-              onDone={() => {
-                completeEmailSignIn();
-                signInFeedback.current = "Signed in.";
-                setSignInRequired(false);
-                setError("");
-                return start();
-              }}
-            />
-          )}
+            {checkingSession && (
+              <p className="signin-session-status" role="status">
+                {openedGoogleReturn ? "Completing Google sign-in…" : "Checking your session…"}
+              </p>
+            )}
+          </div>
           <Link className="quiet" href="/help">Help & User Guide</Link>
           {toast && <p role="status">{toast}</p>}
           {!signInRequired && error && (

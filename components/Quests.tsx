@@ -18,6 +18,7 @@ export default function Quests() {
     due = s.mastery
       .filter((m) => m.review <= s.today)
       .sort((a, b) => a.score - b.score || a.review.localeCompare(b.review));
+  const durableSkills = s.mastery.filter((skill) => skill.score >= 3).length;
   const items = [
     {
       name: next.title,
@@ -131,6 +132,8 @@ export default function Quests() {
                 ? "First Financial Step · earned"
                 : "Complete a lesson to earn First Financial Step."}
             </p>
+            <p>{s.streak >= 3 ? "Learning rhythm · current streak of " + s.streak + " days" : "Build a three-day learning streak by practising or revising."}</p>
+            <p>{durableSkills} skills at a mastery score of 3 or above.</p>
             {worlds
               .filter((w) => s.badges.includes(w.id))
               .map((w) => (

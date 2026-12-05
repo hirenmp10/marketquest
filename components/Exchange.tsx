@@ -14,6 +14,7 @@ import { useGame, PageHead, Spark, Chip } from "./shared";
 import { money } from "@/lib/market";
 import News from "./News";
 import Scenario from "./Scenario";
+import { marketEventImpact } from "@/lib/market";
 import { marketEvent, fictionalEarnings } from "@/lib/providers";
 const EquityChart = dynamic(() => import("./EquityChart"), { ssr: false });
 import Chart from "./MarketChart";
@@ -195,6 +196,12 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
   const bars = c.bars.slice(-range);
   const event = marketEvent(s.tick, s.eventMinutes);
   const earnings = fictionalEarnings(c, s.tick, s.eventMinutes);
+  const previousEarnings = fictionalEarnings(c, s.tick - s.eventMinutes, s.eventMinutes);
+  const margin = (profit: number, revenue: number) => (100 * profit / revenue).toFixed(1);
+  const eventPressure = marketEventImpact(c, s.tick, s.marketVersion, s.eventMinutes);
+  const held = s.wallet.holdings.find((holding) => holding.symbol === c.symbol)?.qty ?? 0;
+  const lossPerShare = Math.round(c.price * 0.05);
+  const exampleQuantity = held || 10;
   const quoteTime = new Intl.DateTimeFormat("en-IN", {
     hour: "numeric",
     minute: "2-digit",
@@ -282,18 +289,34 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
           <Chip tone="neutral">Fictional news</Chip>
         </div>
         <p>{event[1]}</p>
+        <p>
+          {Math.abs(eventPressure) < .0005
+            ? "At this point the simulated event adds little direct price pressure."
+            : "This event adds simulated " + (eventPressure > 0 ? "upward" : "downward") + " pressure of " + (100 * Math.abs(eventPressure)).toFixed(1) + "% of this company’s base price."}
+          {" "}Other model factors can move the quote in a different direction.
+        </p>
         <details className="financials">
           <summary>{c.name} · simulated financials</summary>
           <p>
             Training scenario · Annual revenue {money(earnings.revenue)}.
             Illustrative operating costs {money(earnings.costs)}. Operating
-            profit {money(earnings.profit)}. Compare the operating margin with a
-            scenario where costs rise while revenue stays flat.
+            profit {money(earnings.profit)}. Its simulated operating margin is{" "}
+            {margin(earnings.profit, earnings.revenue)}%, compared with{" "}
+            {margin(previousEarnings.profit, previousEarnings.revenue)}% in the preceding scenario.
+            Consider what could happen if costs rise while revenue stays flat.
+          </p>
+        </details>
+        <details className="financials">
+          <summary>What if the price fell by 5%?</summary>
+          <p>
+            {held ? "For your " : "For a practice holding of "}{exampleQuantity} virtual shares,
+            the position would lose about {money(exampleQuantity * lossPerShare, 2)} in simulated value.
+            A price move alone does not change the cash available in your wallet.
           </p>
         </details>
       </section>
       <section className="panel feature">
-        <h2 >Company directory</h2>
+        <h2>Company directory</h2>
         <div className="filters">
           <label className="search">
             <Search size={16} />

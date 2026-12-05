@@ -155,6 +155,15 @@ it("keeps the Gemini free gate separate, validates consent and sends bounded fol
       config: { thinkingConfig: { thinkingLevel: "MINIMAL" } },
     });
     expect(fake.gemini.mock.lastCall?.[0].contents).toContain(previousQuestion);
+    const privateReply = await adaptiveMentor(
+      owner,
+      "Can you explain this transfer?",
+      "Beginner",
+      fallback,
+      { previousQuestion: "My reference number is 123456789012", cloudConsent: true },
+    );
+    expect(privateReply.source).toContain("personal details kept local");
+    expect(fake.gemini).toHaveBeenCalledTimes(before + 1);
     await adaptiveMentor(owner, "What is an expense?", "Beginner", fallback, {
       cloudConsent: true,
     });

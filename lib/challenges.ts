@@ -18,8 +18,8 @@ function weeklyQuiz(league: string, week: string) {
 export async function challenge(tx: Tx, league: string, owner: string) {
   const week = weekStart(),
     l = weeklyQuiz(league, week);
-  const [score] = await tx.rows<{ total: number; correct: number }>(
-    "SELECT COUNT(*) AS total,COALESCE(SUM(correct),0) AS correct FROM group_quizzes WHERE league=? AND week=?",
+  const [score] = await tx.rows<{ total: number; correct: number; paired: number }>(
+    "SELECT COUNT(*) AS total,COALESCE(SUM(q.correct),0) AS correct,COUNT(b.owner) AS paired FROM group_quizzes q LEFT JOIN group_budgets b ON b.league=q.league AND b.week=q.week AND b.owner=q.owner WHERE q.league=? AND q.week=?",
     [league, week],
   );
   const [mine] = await tx.rows<{ correct: number }>(
@@ -42,6 +42,7 @@ export async function challenge(tx: Tx, league: string, owner: string) {
     reason: mine ? l.reason : null,
     total: Number(score.total),
     correct: Number(score.correct),
+    paired: Number(score.paired),
     mine: mine ? !!mine.correct : null,
     budget: {
       n: Number(budget.n),

@@ -14,13 +14,14 @@ const coachSchema = z
     revision: text,
     challenge: text,
     feedback: text,
-    exercise: z.enum(["margin", "reserve", "budget"]),
+    exercise: z.enum(["margin", "reserve", "budget", "allowance", "emi"]),
     units: z.number().int().min(2).max(12),
     amount: z.number().int().min(20).max(2000),
   })
   .strict();
 type Coach = z.infer<typeof coachSchema>;
 type Question = {
+  objective?: string;
   prompt: string;
   choices: string[];
   correct: number;
@@ -31,6 +32,8 @@ type Plan = {
   weekly: boolean;
   weeklySummary?: string;
   economicActivity?: string;
+  revisionReason?: string;
+  practiceDifficulty?: "Guided" | "Balanced" | "Challenge";
   minutes: number;
   level: string;
   objective: string;
@@ -48,6 +51,7 @@ type Result = {
   xp: number;
   feedback: string[];
   recovered?: boolean;
+  practice?: { objective: string; correct: boolean }[];
 };
 type Stored = { plan: string; result: string | null; opened: number };
 type Prefs = {
@@ -56,6 +60,7 @@ type Prefs = {
   topics?: string;
   goal?: string;
   level?: string;
+  difficulty?: string;
 };
 export function learningDay(zone = "Asia/Kolkata", date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -85,7 +90,19 @@ function exercise(
             (cost - amount) * units,
             `Subtract ₹${amount} from ₹${cost}, then multiply by ${units}.`,
           ] as const)
-        : ([
+        : kind === "allowance"
+          ? ([
+              `A learner received ₹${cost * units} over the last ${units} months. Their allowance varies. If they use this average as a planning estimate, how much is it per month?`,
+              cost,
+              `Divide the total allowance by ${units}. A budget should still leave room for a lower month.`,
+            ] as const)
+          : kind === "emi"
+            ? ([
+                `A fictional loan has ${units} monthly instalments of ₹${cost} and an upfront fee of ₹${amount}. How much is paid altogether?`,
+                units * cost + amount,
+                `Multiply ₹${cost} by ${units} and add the ₹${amount} fee. Comparing the total can reveal costs that a low monthly EMI hides.`,
+              ] as const)
+            : ([
             `A student has ₹${cost * units} and pays ₹${amount} for each of ${units} essentials. How many rupees remain?`,
             (cost - amount) * units,
             `Subtract the total cost of ${units} essentials from ₹${cost * units}.`,
@@ -109,25 +126,39 @@ async function generate(
   day: string,
   prefs: Prefs,
 ): Promise<Plan> {
-  const completed = new Set(
-    (
-      await tx.rows<{ event: string }>(
-        "SELECT event FROM xp WHERE owner=? AND event LIKE 'lesson/%'",
-        [owner],
-      )
-    ).map((r) => r.event.slice(7)),
-  );
-  const next =
-    objectives.find((o) => !completed.has(o.id)) || objectives.at(-1)!;
-  const mastery = await tx.rows<Mastery>(
-    "SELECT objective,score,attempts,review FROM mastery WHERE owner=? ORDER BY review,score,objective",
-    [owner],
-  );
-  const last = await tx.rows<{ plan: string }>(
-    "SELECT plan FROM daily_sessions WHERE owner=? AND day<? ORDER BY day DESC LIMIT 3",
-    [owner, day],
-  );
+  const [learned, mastery, last, activity] = await Promise.all([
+    tx.rows<{ event: string }>(
+      "SELECT event FROM xp WHERE owner=? AND event LIKE 'lesson/%'", [owner],
+    ),
+    tx.rows<Mastery>(
+      "SELECT objective,score,attempts,review FROM mastery WHERE owner=? ORDER BY review,score,objective", [owner],
+    ),
+    tx.rows<{ plan: string; result: string | null }>(
+      "SELECT plan,result FROM daily_sessions WHERE owner=? AND day<? ORDER BY day DESC LIMIT 3", [owner, day],
+    ),
+    tx.rows<{ created: string }>(
+      "SELECT DISTINCT created FROM xp WHERE owner=? ORDER BY created DESC LIMIT 14", [owner],
+    ),
+  ]);
+  const completed = new Set(learned.map((r) => r.event.slice(7)));
+  const next = objectives.find((o) => !completed.has(o.id)) || objectives.at(-1)!;
   const recent = last.map((r) => (JSON.parse(r.plan) as Plan).review);
+  const recentPractice = new Map<string, boolean>();
+  for (const session of last) {
+    const current = new Map<string, boolean>();
+    for (const { objective: id, correct } of (session.result ? JSON.parse(session.result) as Result : null)?.practice ?? [])
+      current.set(id, (current.get(id) ?? true) && correct);
+    for (const [id, correct] of current)
+      if (!recentPractice.has(id)) recentPractice.set(id, correct);
+  }
+  const weakest = mastery.find((item) => item.score <= 1 && item.review <= day);
+  const missed = objectives.find((item) => (item.id === next.id || completed.has(item.id)) && recentPractice.get(item.id) === false);
+  const activeDays = streakOf(activity.map((r) => r.created), day);
+  const practiceDifficulty = weakest || prefs.difficulty === "Guided"
+    ? "Guided"
+    : (prefs.difficulty === "Challenge" || prefs.level === "Confident") && !missed
+      ? "Challenge"
+      : "Balanced";
   const seed = createHash("sha256")
     .update(
       JSON.stringify([
@@ -151,8 +182,11 @@ async function generate(
         .toLowerCase()
         .includes(objective(m.objective).title.toLowerCase()),
     );
+  const due = mastery.find((item) => item.review <= day);
   const review =
-    mastery.sort((a, b) => priority(b) - priority(a))[0]?.objective || next.id;
+    missed?.id ??
+    mastery.sort((a, b) => priority(b) - priority(a))[0]?.objective ??
+    next.id;
   const weekly = new Date(day + "T12:00:00Z").getUTCDay() === 0;
   const recentCompanies = new Set(
     last.map((r) => (JSON.parse(r.plan) as Plan).company),
@@ -160,7 +194,7 @@ async function generate(
   const selection = companies.filter((c) => !recentCompanies.has(c.symbol));
   const company = selection[seed % selection.length];
   const preferredExercise: Record<string, Coach["exercise"]> = {
-    "Manage my allowance": "budget",
+    "Manage my allowance": "allowance",
     "Build a savings habit": "reserve",
     "Learn business basics": "margin",
   };
@@ -168,19 +202,21 @@ async function generate(
   const exerciseKind =
     preferred && seed % 3 !== 0
       ? preferred
-      : (["margin", "reserve", "budget"] as const)[seed % 3];
+      : (["margin", "reserve", "budget", "allowance", "emi"] as const)[seed % 5];
   const questions = [
     exercise(exerciseKind, 2 + (seed % 11), 50 + (seed % 950), seed),
   ];
-  const count = weekly ? 4 : Number(prefs.minutes || 20) >= 30 ? 2 : 1;
+  const minutes = Number(prefs.minutes || 20);
+  const count = weekly ? 4 : minutes >= 30 ? 3 : minutes >= 20 && activeDays > 0 ? 2 : 1;
   const choices = [...new Set([review, next.id, ...completed])];
   for (let i = 0; i < Math.min(choices.length, count); i++) {
     const base = createLesson(
       choices[i],
       (seed % 1000) + i,
-      prefs.level === "Confident" ? 2 : 0,
+      practiceDifficulty === "Challenge" ? 2 : practiceDifficulty === "Balanced" ? 1 : 0,
     );
     questions.push({
+      objective: choices[i],
       prompt: base.scenario,
       choices: base.choices,
       correct: base.correct,
@@ -202,7 +238,13 @@ async function generate(
             ".",
         }
       : {}),
-    minutes: Number(prefs.minutes || 20),
+    minutes,
+    practiceDifficulty,
+    revisionReason: missed
+      ? "Revisit a concept you missed recently, using a fresh example."
+      : due
+        ? "This concept is due for spaced review."
+        : "Recall the key idea before trying today’s application.",
     level: prefs.level || "Beginner",
     objective: next.id,
     review,
@@ -306,6 +348,7 @@ export async function prepareDaily(
       prompt,
       schema,
       provider,
+      { holdMs: 24 * 60 * 60_000 },
     );
     if (raw) {
       let coached: Plan | undefined;
@@ -365,8 +408,13 @@ export async function gradeDaily(
     score,
     total: picks.length,
     xp: score * 10,
-    feedback: plan.questions.map(
-      (q, i) => (q.correct === picks[i] ? "Correct. " : "Review. ") + q.reason,
+    feedback: plan.questions.map((q, i) =>
+      (q.correct === picks[i]
+        ? "Correct. "
+        : "You chose " + q.choices[picks[i]] + ". The answer is " + q.choices[q.correct] + ". ") + q.reason,
+    ),
+    practice: plan.questions.flatMap((q, i) =>
+      q.objective ? [{ objective: q.objective, correct: q.correct === picks[i] }] : [],
     ),
   };
   const today = dayIST(),

@@ -45,6 +45,7 @@ export default function DailySession() {
       </h2>
       <small className="session-time">
         <Timer size={15} /> {session.minutes} minutes
+        {session.practiceDifficulty ? " · " + session.practiceDifficulty + " practice" : ""}
       </small>
       <h3>{objectives.find((o) => o.id === session.objective)?.title}</h3>
       {session.weeklySummary && (
@@ -61,6 +62,7 @@ export default function DailySession() {
         Open full lesson
       </button>
       <h3>Revision</h3>
+      {session.revisionReason && <small>{session.revisionReason}</small>}
       <p>{session.revision}</p>
       <h3>Simulated business challenge</h3>
       <p>{session.challenge}</p>

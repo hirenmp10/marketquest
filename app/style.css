@@ -1680,6 +1680,9 @@ legend {
   padding: 0;
   margin: 0 0 1.75rem;
 }
+.signin-session { position: relative; }
+.signin-form-pending { visibility: hidden; }
+.signin-session-status { position: absolute; inset: 0 0 auto; margin: 0; }
 .signin-card h1 {
   margin: 0 0 1.5rem;
   font-size: clamp(1.8rem, 6vw, 2.35rem);

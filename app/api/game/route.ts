@@ -371,7 +371,7 @@ export async function POST(req: NextRequest) {
       op === "state" &&
       (!preview ||
         previewKeyMatches(req.headers.get("x-marketquest-preview-key")));
-    const identity = await transaction(async (tx) => {
+    const { id, token, initialState } = await transaction(async (tx) => {
       const actor = await identify(
         tx,
         verified,
@@ -380,9 +380,8 @@ export async function POST(req: NextRequest) {
       );
       await seed(tx);
       await rate(tx, "cmd/" + actor.id, 160);
-      return actor;
+      return { ...actor, initialState: op === "state" ? await snapshot(tx, actor.id) : null };
     });
-    const { id, token } = identity;
     if (op === "delete" && verified && data === "DELETE") {
       const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (!key)
@@ -450,7 +449,7 @@ export async function POST(req: NextRequest) {
     const state =
       op === "delete" || (resultOnly && independentGameResults.has(op))
         ? null
-        : await transaction((tx) => snapshot(tx, id));
+        : initialState ?? await transaction((tx) => snapshot(tx, id));
     const res = NextResponse.json(
       { result, state },
       { headers: { "Cache-Control": "private, no-store" } },

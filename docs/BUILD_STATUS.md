@@ -106,3 +106,24 @@ New hosted profiles start with a server-owned onboarding marker. Profiles create
 The pilot keeps the sign-in page in a session-checking state until the first authenticated snapshot resolves. If Google redirects to the Site URL without the callback marker, the originating browser still recognizes a pending Google return. Approved registration, denial, and the existing learner's stored account and wallet were checked in the isolated database. The existing learner's Auth identity still needs a successful Google link before production rollout.
 
 The first two onboarding steps now occupy their own welcome and personalization screens. The guided tour uses a responsive spotlight on live interface controls and ends in the Academy. Existing saved step IDs remain valid. The isolated pilot database confirmed that Google linked to the original learner ID and that the rejected attempt left no Auth user, profile or wallet. The Auth log attributes the rejection to the admission hook.
+
+## Phase 4 isolated release
+
+Phase 4 builds on `316ffd1`. Daily practice now uses recent mistakes, spaced-review
+dates, mastery, goals, study time and streaks. New questions include variable
+allowances and total EMI cost. The simulator explains price pressures and a
+hypothetical portfolio move, and private leagues show combined learning activity.
+The Help & User Guide covers all three features. No database migration is needed.
+Saved daily plans, financial records, accounts and onboarding preferences retain
+their existing representation.
+
+Gemini uses the server-side Flash-Lite adapter. The free-only gates, per-learner
+and project limits, structured output checks, local fallback and cloud consent
+all apply. The project ceilings default to two attempts per minute and 12 per
+learning day and can be lowered to match the AI Studio allocation. Keep the
+provider off until the isolated project has an unbilled key, confirmed current
+limits and approved adult testers. Production Google and public confirmation
+and recovery email delivery have independent release gates.
+
+Check [Phase 3 operations](PHASE_3.md) for the existing free-provider and
+scheduler setup. Keep the pilot and original production projects separate.

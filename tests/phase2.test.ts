@@ -124,3 +124,33 @@ it("keeps economic and quoted data permission gated and out of simulated trading
   expect(e.profit).toBe(e.revenue - e.costs);
   expect(fictionalEarnings(c, 5090, 90)).not.toEqual(e);
 });
+
+it("uses missed practice in the next plan and schedules learners who completed the welcome tour", async () => {
+  const learner = await transaction(async (tx) => {
+    const { id } = await identify(tx, null, undefined, true);
+    await tx.run("UPDATE profiles SET preferences=? WHERE id=?", [
+      JSON.stringify({
+        onboarding: JSON.stringify({ step: 14, status: "complete", revision: 1 }),
+        level: "Confident", minutes: "30", goal: "Manage my allowance", difficulty: "Challenge",
+      }), id,
+    ]);
+    return id;
+  });
+  const firstDay = new Date("2026-12-08T12:00:00Z");
+  await runSchedule(firstDay, null);
+  const [scheduled] = await transaction((tx) => tx.rows<{ plan: string }>(
+    "SELECT plan FROM daily_sessions WHERE owner=? AND day=?", [learner, "2026-12-08"],
+  ));
+  expect(scheduled).toBeTruthy();
+  const plan = await prepareDaily(learner, firstDay);
+  const raw = JSON.parse(scheduled.plan);
+  const wrong = raw.questions.map((q: { correct: number }) => (q.correct + 1) % 3);
+  const result = await transaction((tx) => gradeDaily(tx, learner, plan.day, wrong));
+  expect(result.feedback[1]).toMatch(/You chose .* The answer is /);
+  expect(result.practice).toEqual([{ objective: "1-1", correct: false }]);
+  const tomorrow = await prepareDaily(learner, new Date("2026-12-09T12:00:00Z"));
+  expect(tomorrow.practiceDifficulty).toBe("Balanced");
+  expect(tomorrow.revisionReason).toContain("missed recently");
+  expect(tomorrow.review).toBe("1-1");
+  expect(tomorrow.questions[0].prompt).not.toBe(plan.questions[0].prompt);
+});

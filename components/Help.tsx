@@ -14,15 +14,15 @@ const guide = [
   ] },
   { title: "Learning and practice", entries: [
     ["Dashboard and Academy", "See XP, completed lessons, streak and available virtual cash on the dashboard. Academy has 12 learning worlds. Complete the previous topic to unlock the next one and use mastery assessments to revisit skills."],
-    ["Quests and AI mentor", "Find your next daily challenge and revision in Quests. Ask the AI mentor for a concept explanation and check important information against your lesson material."],
+    ["Quests and AI mentor", "Quests adjusts practice to your study time and revisits recently missed or due topics. The mentor can explain mistakes or quiz you. Reference-guided answers stay available when cloud AI is unavailable."],
     ["Learning preferences", "Set your goals, daily study time and interests in Profile & settings. Restart the tour from this guide any time."],
   ] },
   { title: "Virtual money", entries: [
-    ["Market simulator and Portfolio", "New learners begin with ₹1,00,000 in fictional funds. Explore companies, inspect charts and choose your own virtual buy or sell orders. Portfolio shows available cash, positions, gains and losses. No trades use real money."],
+    ["Market simulator and Portfolio", "New learners begin with ₹1,00,000 in fictional funds. Explore companies, inspect charts and choose your own virtual buy or sell orders. Portfolio shows available cash, positions, gains and losses. Open the fictional event and the price-drop example to see how a position could change. No trades use real money."],
     ["Finance lab", "Use calculators to compare savings, loan and investment scenarios. Results illustrate assumptions and do not predict actual returns."],
   ] },
   { title: "Community and account security", entries: [
-    ["Friends league", "Eligible adults can opt into private learning leagues. Review your sharing preferences before joining or inviting someone."],
+    ["Friends league", "Eligible adults can opt into private learning leagues. The weekly group target combines a knowledge quiz and a fictional budget. Trading volume earns no credit. Review sharing preferences before joining."],
     ["Profile, privacy and sign-out", "Manage study preferences, reminders, sharing, passwords and sign-out in Profile & settings. Use Terms & privacy for information about what the workspace stores."],
   ] },
 ];

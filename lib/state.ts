@@ -165,6 +165,7 @@ export async function snapshot(tx: Tx, id: string) {
   };
   return {
     eventMinutes: rules.version >= 3 ? rules.eventMinutes : 180,
+    marketVersion: rules.version,
     studyPlan,
     expenseMonth: month.total,
     expenses,

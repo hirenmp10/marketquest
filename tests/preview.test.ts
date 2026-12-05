@@ -57,6 +57,9 @@ it("denies unrecognized sessions before any write and resumes an existing identi
     PreviewKeyRequired,
   );
   expect(tx.run).not.toHaveBeenCalled();
-  vi.mocked(tx.rows).mockResolvedValueOnce([{ owner: "existing-learner" }]);
+  vi.mocked(tx.rows)
+    .mockResolvedValueOnce([{ owner: "existing-learner" }])
+    .mockResolvedValueOnce([{ profile_exists: true, wallet_exists: true }]);
   expect(await identify(tx, null, "valid")).toEqual({ id: "existing-learner" });
+  expect(tx.run).not.toHaveBeenCalled();
 });

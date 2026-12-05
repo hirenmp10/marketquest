@@ -69,14 +69,22 @@ export async function identify(
     id = randomUUID();
     token = randomBytes(32).toString("hex");
   }
-  await tx.run(
-    "INSERT INTO profiles(id,created,preferences) VALUES(?,?,?) ON CONFLICT DO NOTHING",
-    [id, new Date().toISOString(), verified ? JSON.stringify({ onboarding: JSON.stringify(firstOnboarding) }) : "{}"],
+  const [account] = await tx.rows<{ profile_exists: number | boolean; wallet_exists: number | boolean }>(
+    "SELECT EXISTS(SELECT 1 FROM profiles WHERE id=?) AS profile_exists, EXISTS(SELECT 1 FROM wallets WHERE owner=?) AS wallet_exists",
+    [id, id],
   );
-  await tx.run(
-    "INSERT INTO wallets(owner,cash) VALUES(?,10000000) ON CONFLICT DO NOTHING",
-    [id],
-  );
+  if (!account.profile_exists) {
+    await tx.run(
+      "INSERT INTO profiles(id,created,preferences) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+      [id, new Date().toISOString(), verified ? JSON.stringify({ onboarding: JSON.stringify(firstOnboarding) }) : "{}"],
+    );
+  }
+  if (!account.wallet_exists) {
+    await tx.run(
+      "INSERT INTO wallets(owner,cash) VALUES(?,10000000) ON CONFLICT DO NOTHING",
+      [id],
+    );
+  }
   if (token)
     await tx.run("INSERT INTO sessions VALUES(?,?,?)", [
       digest(token),
