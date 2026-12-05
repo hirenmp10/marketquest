@@ -27,6 +27,7 @@ import { timeZones } from "@/lib/notifications";
 import { contribute } from "@/lib/challenges";
 import { groupAction, leaveMembership } from "@/lib/social";
 import { prepareDraft, mentorReply, adaptiveMentor } from "@/lib/ai";
+import { geminiPilotConsent } from "@/lib/gemini-pilot";
 import { calculators, calculate, expenseCategories } from "@/lib/finance";
 export const runtime = "nodejs";
 const short = z.string().trim().min(1).max(80),
@@ -273,7 +274,7 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
           style: short,
           context: z.boolean(),
           previousQuestion: z.string().trim().max(600).optional(),
-          cloudConsent: z.boolean().optional(),
+          cloudConsent: z.union([z.boolean(), z.literal(geminiPilotConsent)]).optional(),
         })
         .parse(data);
       let topic = "Needs and wants";
@@ -323,6 +324,7 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
       }
       return {
         source: "Offline reference mentor",
+        topic,
         text: mentorReply(
           p.previousQuestion
             ? p.previousQuestion + " · " + p.question
@@ -401,7 +403,10 @@ export async function POST(req: NextRequest) {
       (op !== "mentor" && independentGameResults.has(op))
         ? null
         : await transaction((tx) => action(tx, id, op, data));
-    if (op === "daily") result = await prepareDaily(id);
+    if (op === "daily") {
+      const consent = z.object({ cloudConsent: z.literal(geminiPilotConsent).optional() }).optional().parse(data ?? undefined);
+      result = await prepareDaily(id, undefined, true, consent?.cloudConsent === geminiPilotConsent);
+    }
     if (op === "news") result = await getHeadlines();
     if (op === "observations")
       result = await observations(z.enum(["economic", "quote"]).parse(data));
@@ -431,15 +436,16 @@ export async function POST(req: NextRequest) {
           question: z.string().trim().min(2).max(600),
           style: short,
           previousQuestion: z.string().trim().max(600).optional(),
-          cloudConsent: z.boolean().optional(),
+          cloudConsent: z.union([z.boolean(), z.literal(geminiPilotConsent)]).optional(),
         })
         .parse(data);
+      const { source, text, topic } = result as { source: string; text: string; topic: string };
       result = await adaptiveMentor(
         id,
         q.question,
         q.style,
-        result as { source: string; text: string },
-        { previousQuestion: q.previousQuestion, cloudConsent: q.cloudConsent },
+        { source, text },
+        { previousQuestion: q.previousQuestion, cloudConsent: q.cloudConsent, topic },
       );
     }
     if (op === "lesson") {

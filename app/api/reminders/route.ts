@@ -14,6 +14,14 @@ export async function GET(req: NextRequest) {
   const now = new Date();
   try {
     const result = await runSchedule(now);
+    if (!result.failed && req.headers.get("user-agent") === "vercel-cron/1.0") {
+      await transaction((tx) =>
+        tx.run(
+          "INSERT INTO scheduled_jobs VALUES(?,?,?) ON CONFLICT(key) DO NOTHING",
+          ["vercel-cron/adventures/" + dayIST(now), now.toISOString(), result.prepared],
+        ),
+      );
+    }
     return NextResponse.json(result, {
       status: result.failed ? 503 : 200,
       headers: { "Cache-Control": "no-store" },

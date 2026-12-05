@@ -1,7 +1,7 @@
 import { readOnboarding } from "./onboarding";
 import { settle } from "./trading";
 import { ensureDaily, prepareDaily } from "./daily";
-import { configuredProvider } from "./ai";
+import { aiConfiguration } from "./ai";
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { dayIST, objectives } from "./curriculum";
@@ -117,7 +117,7 @@ export async function buildReminders(tx: Tx, date: Date) {
     const session = await ensureDaily(tx, p.id, day, prefs);
     if (session.prepared) prepared++;
     if (
-      p.adult && p.onboarded && configuredProvider() &&
+      p.adult && p.onboarded && aiConfiguration().tier === "paid" &&
       !session.opened &&
       !session.result &&
       JSON.parse(session.plan).source === "Offline curriculum studio"

@@ -127,3 +127,10 @@ and recovery email delivery have independent release gates.
 
 Check [Phase 3 operations](PHASE_3.md) for the existing free-provider and
 scheduler setup. Keep the pilot and original production projects separate.
+
+### Phase 4 Gemini pilot verification
+
+The [Phase 4 report](PHASE_4.md) defines isolated deployment settings, live test
+fixtures, the first clock-driven scheduler check and the production rollback.
+Free Gemini requires the active adult admission list and current per-request
+consent. The application sends selected public curriculum content.

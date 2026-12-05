@@ -9,6 +9,7 @@ import {
   adaptiveMentor,
   aiConfiguration,
   configuredProvider,
+  pilotMentorContext,
   prepareDraft,
   validateGenerated,
 } from "../lib/ai";
@@ -113,64 +114,47 @@ it("validates Gemini reference selections, uses cache and honours the budget", a
   expect(fake.gemini).toHaveBeenCalledTimes(1);
 });
 
-it("keeps the Gemini free gate separate, validates consent and sends bounded follow-up context", async () => {
+it("pins the free Gemini adapter to the isolated and confirmed unbilled project", () => {
   vi.stubEnv("AI_PROVIDER", "gemini");
   vi.stubEnv("AI_MODEL", undefined);
   vi.stubEnv("AI_PAID_CALLS_ENABLED", "false");
   vi.stubEnv("AI_GEMINI_FREE_TIER_ENABLED", "true");
-  vi.stubEnv("AI_DAILY_BUDGET", "30000");
-  vi.stubEnv("AI_MAX_DAILY_REQUESTS", "3");
+  vi.stubEnv("APP_MODE", "hosted");
+  vi.stubEnv("APP_ORIGIN", "https://marketquest-auth-test.vercel.app");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://qpfuhlnnlrhvnxakzvld.supabase.co");
+  vi.stubEnv("AI_GEMINI_UNBILLED_CONFIRMED", "false");
   try {
+    expect(configuredProvider()).toBeNull();
+    vi.stubEnv("AI_GEMINI_UNBILLED_CONFIRMED", "true");
     vi.stubEnv("AI_GEMINI_ADULT_AUDIENCE_CONFIRMED", "false");
     expect(configuredProvider()).toBeNull();
     vi.stubEnv("AI_GEMINI_ADULT_AUDIENCE_CONFIRMED", "true");
+    vi.stubEnv("AI_MAX_DAILY_REQUESTS", "100");
     expect(aiConfiguration()).toMatchObject({
       tier: "gemini-free",
       model: "gemini-3.1-flash-lite",
+      dailyRequests: 12,
     });
-    const fallback = {
-      source: "Offline",
-      text: "Compare a savings plan to your budget.",
-    };
-    const question = "How can I start with my monthly allowance?";
-    const previousQuestion = "How do emergency funds work?";
-    const before = fake.gemini.mock.calls.length;
-    expect(
-      await adaptiveMentor(owner, question, "Beginner", fallback, {
-        previousQuestion,
-      }),
-    ).toEqual(fallback);
-    expect(fake.gemini).toHaveBeenCalledTimes(before);
-    expect(
-      (
-        await adaptiveMentor(owner, question, "Beginner", fallback, {
-          previousQuestion,
-          cloudConsent: true,
-        })
-      ).source,
-    ).toBe("AI-guided reference tutor");
-    expect(fake.gemini).toHaveBeenCalledTimes(before + 1);
-    expect(fake.gemini.mock.lastCall?.[0]).toMatchObject({
-      model: "gemini-3.1-flash-lite",
-      config: { thinkingConfig: { thinkingLevel: "MINIMAL" } },
-    });
-    expect(fake.gemini.mock.lastCall?.[0].contents).toContain(previousQuestion);
-    const privateReply = await adaptiveMentor(
-      owner,
-      "Can you explain this transfer?",
-      "Beginner",
-      fallback,
-      { previousQuestion: "My reference number is 123456789012", cloudConsent: true },
-    );
-    expect(privateReply.source).toContain("personal details kept local");
-    expect(fake.gemini).toHaveBeenCalledTimes(before + 1);
-    await adaptiveMentor(owner, "What is an expense?", "Beginner", fallback, {
-      cloudConsent: true,
-    });
-    expect(fake.gemini).toHaveBeenCalledTimes(before + 1);
     vi.stubEnv("AI_PAID_CALLS_ENABLED", "true");
+    expect(configuredProvider()).toBeNull();
+    vi.stubEnv("AI_PAID_CALLS_ENABLED", "false");
+    vi.stubEnv("AI_MODEL", "gemini-pro");
+    expect(configuredProvider()).toBeNull();
+    vi.stubEnv("AI_MODEL", undefined);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://vzdjnezimyxueawurdbc.supabase.co");
     expect(configuredProvider()).toBeNull();
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it("selects public curriculum locally without forwarding the learner input or style text", () => {
+  const result = pilotMentorContext(
+    "My medical bill for ₹8491 and address example@test.invalid. What is allowance?",
+    "private style marker",
+    "Credit scores",
+  );
+  expect(result.style).toBe("Beginner");
+  expect(result.references).toContainEqual(expect.objectContaining({ title: "Credit scores" }));
+  expect(JSON.stringify(result)).not.toMatch(/example@test|8491|medical bill|private style marker/);
 });

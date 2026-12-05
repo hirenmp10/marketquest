@@ -54,16 +54,78 @@ verification.
 [Fictional market scenario](phase4/mobile-market-scenario.webp). The screenshots
 use disposable test data.
 
-## Independent release gates
+## Isolated Gemini verification
 
-Gemini 3.1 Flash-Lite has free text input and output. The active RPM, TPM and
-RPD allowances come from the owner's AI Studio project. Phase 4 used no live
-Gemini credentials or requests. Start with a dedicated unbilled project for
-approved adult pilot users, a sensitive `GEMINI_API_KEY` in the isolated
-Vercel project and the caps in [the setup guide](PHASE_3.md). Leave paid
-generation off. The curriculum and offline mentor run independently.
+Gemini is restricted to the isolated Vercel origin and Supabase project.
+The server checks the signed-in identity against the current adult admission
+list. Each cloud action requires a fresh opt-in to the Gemini disclosure.
+Mentor messages, conversation history, account identifiers and the learner's
+portfolio stay within MarketQuest. Gemini gets selected public references and
+an approved teaching style. Daily sessions send curriculum topics and coarse
+study settings. The application calculates INR amounts and grades quizzes.
+
+Use a dedicated unbilled AI Studio project. Save `GEMINI_API_KEY` as a sensitive,
+server-only variable on the isolated Vercel project. Use these build and runtime
+settings for the isolated candidate:
+
+| Setting | Pilot value |
+| --- | --- |
+| `AI_PROVIDER` | `gemini` |
+| `AI_MODEL` | `gemini-3.1-flash-lite` |
+| `AI_GEMINI_FREE_TIER_ENABLED` | `true` |
+| `AI_GEMINI_ADULT_AUDIENCE_CONFIRMED` | `true` for the isolated adult admission list |
+| `AI_GEMINI_UNBILLED_CONFIRMED` | `true` only after checking the project |
+| `AI_PAID_CALLS_ENABLED` | `false` |
+| `AI_GEMINI_MAX_RPM` | `1` |
+| `AI_GEMINI_MAX_TPM` | `8000` conservatively reserved per minute |
+| `AI_MAX_DAILY_REQUESTS` | `4` per project day |
+| `AI_MAX_REQUESTS_PER_USER` | `3` per learner day |
+| `AI_DAILY_BUDGET` | `16000` reserved tokens |
+| `NEXT_PUBLIC_GEMINI_PILOT` | `true` in the isolated build |
+
+The model metadata returned input and output ceilings of 1,048,576 and
+65,536 tokens. MarketQuest caps the output at 1,250 tokens, checks project
+request and token ceilings before sending, and resets its project request
+counter on Pacific time. AI Studio displays the active provider limits for
+the owner's project. Lower the app ceilings when the assigned quota is lower.
+The application cannot inspect Cloud Billing from an API key. The tested
+settings depend on the operator's confirmation that the key is unbilled.
 [Google pricing](https://ai.google.dev/gemini-api/docs/pricing) ·
-[Google rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+[Google rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) ·
+[Google terms](https://ai.google.dev/gemini-api/terms)
+
+The isolated hosted build probe runs with `MQ_VERIFY_GEMINI_PILOT_BUILD=1`
+as a build-only variable. It uses disposable identities and removes them
+after testing. It verifies admission, current consent, revocation, live
+mentor and daily calls, app caching, the minute limit, adaptive revision,
+independent numerical checks and idempotent grading. Its test data is
+reserved for the isolated project.
+
+Daily preparation always uses the offline curriculum in the free Gemini
+pilot. An admitted learner can opt into Gemini for an unopened plan. The
+ready-to-use plan stays available during quota exhaustion or provider
+failure. The scheduled-job table records the first successful Vercel clock
+request for each date at `vercel-cron/adventures/YYYY-MM-DD`. Compare it with
+the Vercel cron window (18:30–19:29 IST). The existing `adventures/YYYY-MM-DD`
+row can include earlier manual checks.
+
+## Production rollout and rollback
+
+Wait for approval before changing the permanent production website. Compare
+the release candidate against the production deployment, preserve the current
+production project and deploy with domain assignment skipped first. Use
+`NEXT_PUBLIC_GOOGLE_ENABLED=false`, `NEXT_PUBLIC_GEMINI_PILOT=false`,
+`AI_GEMINI_FREE_TIER_ENABLED=false`, and `AI_PAID_CALLS_ENABLED=false` for
+the first production release. Leave the production Google provider disabled.
+Use the existing production database. No migration or transfer of pilot
+accounts, consent or keys is required.
+
+Verify TLS, build output, authenticated workspace and session persistence,
+curriculum mode, daily grading, and the cron registration before assigning
+the permanent domain. Retain the current deployment ID from Vercel before
+promotion. If validation fails after promotion, roll back to
+`dpl_WUSQiKS2YZfVeSbFziACUrcyrvVC` on the existing production project, then
+verify the permanent domain and cron registration.
 
 Supabase's default sender is limited to project-team addresses. A no-purchase
 pilot can use a dedicated Gmail sender with two-step verification and an app

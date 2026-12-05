@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { boundedCall, configuredProvider } from "./ai";
+import { aiConfiguration, boundedCall, configuredProvider } from "./ai";
 import { DomainError, transaction, type Tx } from "./db";
 import { objectives, dayIST, streakOf } from "./curriculum";
 import { createLesson, type Mastery } from "./lessons";
@@ -311,6 +311,7 @@ export async function prepareDaily(
   owner: string,
   date = new Date(),
   open = true,
+  pilotConsent = false,
 ) {
   const { day, row } = await transaction(async (tx) => {
     const [profile] = await tx.rows<{ preferences: string }>(
@@ -326,6 +327,7 @@ export async function prepareDaily(
     provider = configuredProvider();
   if (
     provider &&
+    (aiConfiguration().tier !== "gemini-free" || (open && pilotConsent)) &&
     !row.opened &&
     !row.result &&
     plan.source === "Offline curriculum studio"
@@ -338,8 +340,9 @@ export async function prepareDaily(
         reference: objective(plan.objective),
         revision: objective(plan.review),
         company: plan.company,
-        minutes: plan.minutes,
-        level: plan.level,
+        minutes: [10, 20, 30].includes(plan.minutes) ? plan.minutes : 20,
+        level: ["Beginner", "Some experience", "Confident"].includes(plan.level) ? plan.level : "Beginner",
+        difficulty: plan.practiceDifficulty,
         weekly: plan.weekly,
       });
     const raw = await boundedCall(
@@ -348,7 +351,7 @@ export async function prepareDaily(
       prompt,
       schema,
       provider,
-      { holdMs: 24 * 60 * 60_000 },
+      { holdMs: 24 * 60 * 60_000, pilotConsent },
     );
     if (raw) {
       let coached: Plan | undefined;

@@ -3,11 +3,13 @@ import { useState } from "react";
 import { Compass, Timer } from "lucide-react";
 import { useGame, Chip } from "./shared";
 import { objectives } from "@/lib/curriculum";
+import { geminiPilotConsent } from "@/lib/gemini-pilot";
 import type { DailySession as Session } from "@/lib/daily";
 export default function DailySession() {
   const { cmd, busy, go } = useGame(),
     [session, set] = useState<Session | null>(null),
-    [picks, choose] = useState<number[]>([]);
+    [picks, choose] = useState<number[]>([]),
+    [cloudConsent, setCloudConsent] = useState(false);
   if (!session)
     return (
       <section className="panel feature daily-feature">
@@ -19,11 +21,20 @@ export default function DailySession() {
           Practise a financial decision and check your understanding. Your
           session is saved across visits.
         </p>
+        {process.env.NEXT_PUBLIC_GEMINI_PILOT === "true" && (
+          <label className="check">
+            <input type="checkbox" checked={cloudConsent} onChange={(event) => setCloudConsent(event.target.checked)} />
+            Ask Gemini to adapt this session using curriculum topics and broad
+            difficulty settings. Google may use submitted material to improve
+            its products.
+          </label>
+        )}
         <button
           className="primary"
           disabled={busy}
           onClick={async () => {
-            const r = await cmd<Session>("daily");
+            const r = await cmd<Session>("daily", cloudConsent ? { cloudConsent: geminiPilotConsent } : undefined);
+            setCloudConsent(false);
             if (r) {
               set(r.result);
               choose(r.result.questions.map(() => -1));

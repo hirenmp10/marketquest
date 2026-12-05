@@ -28,7 +28,7 @@ Use [Vercel Production environment variables](https://vercel.com/marketquest/mar
 | `AI_MAX_REQUESTS_PER_USER` | `1` for the controlled check |
 | `AI_DAILY_BUDGET` | `8000` for the controlled check |
 
-MarketQuest cannot determine the API key's billing status. Both enable flags set at once select offline mode. Free mode has no automatic provider retry and only permits the listed model. The daily token reservation and request ceilings are shared across users’ provider calls. Gemini requests require a hosted learner to have completed onboarding and declared adulthood. The mentor sends free text and at most one previous question only with cloud consent. Optional learner context is limited to skill topics and a fictional portfolio summary. Curriculum and grading still work offline.
+Phase 4 supersedes the initial Gemini setup above. Free mode is restricted to the isolated project and verifies active adult admission and request-level consent. The mentor selects curriculum topics locally. See the [Phase 4 provider and rollout instructions](PHASE_4.md) for the current settings.
 
 After secure setup and authorization, redeploy and test a fresh, unopened daily session on an adult QA account. Confirm an AI source label and metered request, and preserve the generated sample only after review. Use the administrator kill switch to pause live generation. The count shows attempts, and the token total includes conservative reservations where the provider did not report usage. Without credentials, provisioned Gemini requests and additional provider spending are zero.
 

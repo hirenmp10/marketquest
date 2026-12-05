@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Send, MessageSquare } from "lucide-react";
 import { useGame, PageHead, Chip } from "./shared";
+import { geminiPilotConsent } from "@/lib/gemini-pilot";
 type Turn = { question: string; source: string; text: string };
 export default function Mentor() {
   const { cmd, busy } = useGame(),
@@ -80,19 +81,18 @@ export default function Mentor() {
             checked={ctx}
             onChange={(e) => setCtx(e.target.checked)}
           />
-          Include my learning and simulated portfolio summary in this answer
-          and, when enabled, send that summary to the AI tutor
+          Use my learning and simulated portfolio summary in MarketQuest
         </label>
-        <label className="check">
+        {process.env.NEXT_PUBLIC_GEMINI_PILOT === "true" && <label className="check">
           <input
             type="checkbox"
             checked={cloudConsent}
             onChange={(e) => setCloudConsent(e.target.checked)}
           />
-          Allow the cloud tutor to process this question and its previous
-          question when available. Avoid personal details. Free-tier providers
-          may use submitted content to improve their products.
-        </label>
+          Ask Gemini to explain the selected curriculum topics for this reply.
+          Your question, conversation and portfolio stay in MarketQuest.
+          Google may use submitted curriculum material to improve its products.
+        </label>}
         <button
           className="primary"
           disabled={busy || q.trim().length < 2}
@@ -103,8 +103,9 @@ export default function Mentor() {
               style,
               context: ctx,
               previousQuestion,
-              cloudConsent,
+              cloudConsent: cloudConsent ? geminiPilotConsent : undefined,
             });
+            setCloudConsent(false);
             if (r) {
               setTurns((recent) => [
                 ...recent.slice(-5),
