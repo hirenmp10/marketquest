@@ -70,7 +70,7 @@ Use a dedicated unbilled AI Studio project. Save `GEMINI_API_KEY` as a sensitive
 server-only variable on the isolated Vercel project. Use these build and runtime
 settings for the isolated candidate:
 
-| Setting | Higher quota candidate |
+| Setting | Verified isolated pilot value |
 | --- | --- |
 | `AI_PROVIDER` | `gemini` |
 | `AI_MODEL` | `gemini-3.1-flash-lite` |
@@ -95,8 +95,9 @@ for a minute. Mentor replies can be reused for 30 days with consent and
 current admission. Cache hits use zero new Gemini quota.
 
 The operator reported 15 RPM, 250,000 TPM, and 500 RPD on the Free Tier
-in Default Gemini Project. Confirm that the stored key belongs to that project
-before promoting the higher quota deployment. The authenticated Google
+in Default Gemini Project. The isolated build matched the operator's
+fingerprint before deployment `dpl_D65S9f1xvmMaTdKbdBoDugMfT2jq` was assigned.
+Repeat the key match before using a rotated key. The authenticated Google
 `keys.lookupKey` API requires project IAM and an OAuth identity. Alternatively,
 compare a SHA-256 fingerprint from the project owner with the server-only
 secret in the isolated build using `MQ_GEMINI_EXPECTED_SHA256` as a build-only
@@ -110,7 +111,9 @@ as a build-only variable. It uses disposable identities and removes them
 after testing. It verifies admission, current consent, revocation, live
 mentor and daily calls, app caching, the minute limit, adaptive revision,
 independent numerical checks and idempotent grading. Its test data is
-reserved for the isolated project.
+reserved for the isolated project. In the higher-limit build, parallel
+identical mentor requests generated once, the repeat used the cache, and
+the mentor and daily calls metered 352 and 423 tokens.
 
 Daily preparation always uses the offline curriculum in the free Gemini
 pilot. An admitted learner can opt into Gemini for an unopened plan. The
@@ -145,3 +148,37 @@ to production. Production Google remains disabled under its existing admission
 and OAuth release gates.
 [Supabase Auth SMTP](https://supabase.com/docs/guides/auth/auth-smtp) ·
 [Google app passwords](https://support.google.com/accounts/answer/185833)
+
+### Gate for production Gemini
+
+The verified pilot key belongs to the Default Gemini Project identified by
+the operator. Its SHA-256 matched the Vercel value inside an isolated build.
+The AI Studio Free Tier limits supplied by the operator were 15 RPM, 250,000
+TPM and 500 RPD, with billing setup inactive. The key stays in the isolated
+project. Provider billing status comes from AI Studio.
+
+Production currently has no private admission policy or approved-learner
+table, and the compiled provider gate accepts only the isolated origin and
+Supabase project. Before changing the production gate:
+
+1. Confirm an adult-only invite audience and permitted Free Tier regions for
+   the Gemini-enabled client. If the public education site is likely to be
+   accessed by minors, keep the provider on a separate adult-only client.
+2. Approve and review the private production admission tables and active
+   consent policy using a production-like copy first. Grant only the access
+   needed for the gated service. Record production approvals separately from
+   pilot approvals. Preserve existing identities, credentials and learning data.
+3. Configure a dedicated unbilled key through the target project's sensitive
+   environment settings. Verify its project and fingerprint before deployment.
+   Keep the paid-provider switch and production Google sign-in disabled.
+4. In an unassigned build, verify allowlisted adults, declined and revoked
+   consent, unapproved sessions, user-data exclusion, concurrency, quota
+   limits, the provider backoff, and the offline scheduler. Verify production
+   origin and Supabase bindings separately. Obtain rollout approval before
+   assigning an adult production domain.
+5. To pause cloud generation, use the operator kill switch and redeploy
+   with the provider flag off. Keep the offline scheduler and public
+   email/password access available. Rehearse Vercel rollback before rollout.
+
+[Gemini age and regional terms](https://ai.google.dev/gemini-api/terms) ·
+[Google Cloud key ownership lookup](https://docs.cloud.google.com/api-keys/docs/reference/rest/v2/keys/lookupKey)

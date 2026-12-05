@@ -13,7 +13,8 @@ async function verify() {
   const ref = "qpfuhlnnlrhvnxakzvld";
   const supabase = "https://" + ref + ".supabase.co";
   const origin = "https://marketquest-auth-test.vercel.app";
-  const base = "http://127.0.0.1:3146";
+  const live = process.env.MQ_VERIFY_GEMINI_PILOT_LIVE === "1";
+  const base = live ? origin : "http://127.0.0.1:3146";
   assert.equal(process.env.VERCEL, "1");
   assert.equal(process.env.APP_MODE, "hosted");
   assert.equal(process.env.NEXT_PUBLIC_SUPABASE_URL, supabase);
@@ -48,7 +49,7 @@ async function verify() {
   const fixtures = [];
   const env = { ...process.env };
   delete env.MQ_VERIFY_GEMINI_PILOT_BUILD;
-  const server = spawn(process.execPath, [
+  const server = live ? null : spawn(process.execPath, [
     "node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", "3146",
   ], { env, stdio: "ignore" });
 
@@ -131,7 +132,7 @@ async function verify() {
 
   try {
     let ready = false;
-    for (let i = 0; i < 25 && server.exitCode === null; i++) {
+    for (let i = 0; i < 25 && (!server || server.exitCode === null); i++) {
       const response = await fetch(base, { signal: AbortSignal.timeout(1200) }).catch(() => null);
       if (response?.ok) { ready = true; break; }
       await delay(500);
@@ -152,11 +153,26 @@ async function verify() {
     assert.match((await ask(learner.token, undefined)).source, /^Offline/);
     assert.match((await ask(learner.token, true)).source, /^Offline/);
     assert.equal((await usage(blocked.id)).length + (await usage(learner.id)).length, 0);
+    if (live) {
+      const offline = await command("daily", learner.token);
+      assert.equal(offline.source, "Offline curriculum studio");
+      const afterOffline = await command("aiQuota", learner.token);
+      assert.equal(afterOffline.remaining.learnerPerDay, beforeQuota.remaining.learnerPerDay);
+      assert.equal((await usage(learner.id)).length, 0);
+      console.log("Public pilot verified: higher limits, admission, consent and quota-neutral offline practice.");
+      return;
+    }
 
     const start = new Date();
     if (start.getUTCSeconds() >= 40) await delay(61_000 - (start.getTime() % 60_000));
     const before = performance.now();
-    const answer = await ask(learner.token, consent);
+    const parallel = await Promise.all([
+      ask(learner.token, consent),
+      ask(learner.token, consent),
+    ]);
+    const fresh = parallel.filter(({ source }) => source === "AI-guided reference tutor");
+    assert.equal(fresh.length, 1, "Parallel requests must share a single generation lease");
+    const [answer] = fresh;
     assert.equal(answer.source, "AI-guided reference tutor", "Gemini mentor returned validated output");
     assert.match(answer.text, /budget|allowance|expenses/i);
     assert.match(answer.text, /₹/);
@@ -173,7 +189,7 @@ async function verify() {
     assert.equal(afterQuota.remaining.learnerPerDay, beforeQuota.remaining.learnerPerDay - 1);
     assert.ok(afterQuota.remaining.requestsPerDay <= beforeQuota.remaining.requestsPerDay - 1);
     assert.equal((await usage(learner.id)).length, 1, "Cache and denied requests use no new quota");
-    console.log("Cohort, scoped consent, revocation, cache and quota reporting passed");
+    console.log("Cohort, scoped consent, revocation, duplicate prevention, cache and quota reporting passed");
 
     const offline = await command("daily", blocked.token, { cloudConsent: consent });
     assert.equal(offline.source, "Offline curriculum studio");
@@ -211,7 +227,7 @@ async function verify() {
       freeModel: records[0].model, meteredTokens: records.map(({ tokens }) => tokens),
     }));
   } finally {
-    server.kill();
+    server?.kill();
     try {
       for (const { id, email, client } of fixtures) {
         await client.auth.signOut({ scope: "local" });
