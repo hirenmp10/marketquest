@@ -14,6 +14,7 @@
   --purple: #b5a2f2;
   --salmon: #f69c99;
   --shadow: rgba(0, 0, 0, 0.12);
+  --mobile-bar: calc(60px + env(safe-area-inset-bottom, 0px));
   --body: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --display: "Space Grotesk Variable", sans-serif;
 }
@@ -1129,6 +1130,7 @@ button.secondary[aria-pressed="true"] {
 }
 .chart svg {
   width: 100%;
+  height: clamp(132px, 23vw, 280px);
   display: block;
 }
 .chart-axis {
@@ -1366,15 +1368,28 @@ blockquote small {
     display: none;
   }
 }
-@media (max-width: 740px) {
+@media (max-width: 820px) {
   .rail {
     transform: translateX(-101%);
-    transition: transform 0.2s;
-    width: 225px;
+    visibility: hidden;
+    width: min(17rem, calc(100vw - 3rem));
+    padding: env(safe-area-inset-top) 12px
+      max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     z-index: 25;
   }
   .rail.open {
     transform: none;
+    visibility: visible;
+    animation: open-navigation 170ms ease-out;
+  }
+  .rail > .brand {
+    padding-inline-end: 44px;
+  }
+  .rail .navitem, .rail .mentor-card {
+    min-height: 44px;
+  }
+  body:has(.rail.open) {
+    overflow: hidden;
   }
   .mainwrap {
     margin: 0;
@@ -1394,14 +1409,38 @@ blockquote small {
     z-index: 22;
   }
   .topbar {
-    height: 54px;
-    padding: 0 16px;
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 11;
+    height: auto;
+    min-height: calc(54px + env(safe-area-inset-top));
+    gap: 6px;
+    padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right))
+      0 max(10px, env(safe-area-inset-left));
+  }
+  .topbar .iconbtn, .topbar .avatar, .drawer-close {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+  }
+  .drawer-close {
+    position: absolute;
+    inset-block-start: calc(7px + env(safe-area-inset-top));
+    inset-inline-end: 10px;
+    z-index: 1;
   }
   .crumb {
-    gap: 5px;
+    gap: 4px;
+    min-width: 0;
+  }
+  .crumb b {
+    color: var(--text);
+    font-size: clamp(13px, 3.8vw, 16px);
+    white-space: normal;
+    line-height: 1.15;
   }
   .topactions {
-    gap: 7px;
+    gap: 4px;
   }
   .bottomnav {
     position: fixed;
@@ -1412,27 +1451,42 @@ blockquote small {
     right: 0;
     background: var(--rail);
     border-top: 1px solid var(--line);
+    box-shadow: 0 -3px 16px var(--shadow);
     z-index: 12;
-    padding: 4px 2px max(4px, env(safe-area-inset-bottom));
+    padding: 4px max(4px, env(safe-area-inset-right))
+      calc(4px + env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
   }
   .bottomnav .navitem {
     flex: 1;
     flex-direction: column;
-    gap: 2px;
-    font-size: 9px;
+    justify-content: center;
+    gap: 3px;
+    min-height: 51px;
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 1.1;
     margin: 0;
-    padding: 5px 1px;
+    padding: 3px 1px;
     text-align: center;
     border: none;
   }
-  .bottomnav .active {
-    background: none;
+  .bottomnav .navitem svg {
+    box-sizing: content-box;
+    width: 19px;
+    height: 19px;
+    padding: 3px 11px;
+    border-radius: 999px;
+  }
+  .bottomnav .active { background: none; }
+  .bottomnav .active svg {
+    background: color-mix(in srgb, var(--mint) 16%, var(--rail));
+    stroke-width: 2.2;
   }
   .bottomnav i {
     display: none;
   }
   .pagefoot {
-    margin-bottom: 58px;
+    margin-bottom: var(--mobile-bar);
   }
   .pagehead {
     padding-bottom: 16px;
@@ -1461,10 +1515,11 @@ blockquote small {
     font-size: 10px;
   }
   main {
-    padding: 22px 17px 15px;
+    padding: 19px max(14px, env(safe-area-inset-right))
+      15px max(14px, env(safe-area-inset-left));
   }
   .toast {
-    bottom: 75px;
+    bottom: calc(var(--mobile-bar) + 10px);
   }
   .card-sub {
     min-height: 0;
@@ -1478,10 +1533,12 @@ blockquote small {
   .tool-list {
     display: flex;
     overflow-x: auto;
+    scrollbar-width: thin;
   }
   .tool-list button {
     white-space: nowrap;
     flex-shrink: 0;
+    min-height: 44px;
   }
   .pagefoot {
     padding-inline: 18px;
@@ -1490,9 +1547,13 @@ blockquote small {
     padding: 9px 13px;
   }
 }
+@keyframes open-navigation {
+  from { transform: translateX(-100%); }
+}
 @media (max-width: 580px) {
   h1 {
-    font-size: 34px;
+    font-size: clamp(27px, 8vw, 34px);
+    letter-spacing: -.045em;
   }
   .dashboard-grid {
     grid-template-columns: 1fr;
@@ -1563,7 +1624,7 @@ blockquote small {
     gap: 9px;
   }
   .topactions .mode {
-    font-size: 9px;
+    display: none;
   }
   .mode {
     padding: 3px 7px;
@@ -1593,7 +1654,7 @@ blockquote small {
     width: 52px;
   }
   .dialog-inner {
-    padding: 18px;
+    padding: 16px clamp(13px, 4vw, 18px);
   }
   .feature + .feature {
     margin-top: 12px;
@@ -1666,25 +1727,15 @@ legend {
   }
 }
 
-@media (max-width: 760px) {
-  .topbar {
-    padding-top: env(safe-area-inset-top);
-    min-height: calc(54px + env(safe-area-inset-top));
-  }
-  .bottomnav .navitem {
-    min-height: 44px;
-  }
-  main {
-    padding-left: max(12px, env(safe-area-inset-left));
-    padding-right: max(12px, env(safe-area-inset-right));
-  }
-}
-
 .signin-page {
   min-height: 100svh;
   display: grid;
   place-items: center;
-  padding: clamp(1rem, 5vw, 3rem);
+  --signin-padding: clamp(1rem, 5vw, 3rem);
+  padding: max(var(--signin-padding), env(safe-area-inset-top))
+    max(var(--signin-padding), env(safe-area-inset-right))
+    max(var(--signin-padding), env(safe-area-inset-bottom))
+    max(var(--signin-padding), env(safe-area-inset-left));
 }
 .signin-card {
   width: min(100%, 29rem);
@@ -1886,11 +1937,13 @@ legend {
 }
 .daily-feature-heading > svg { color: var(--mint); }
 .daily-feature-heading h2 { margin: 0; }
-@media (max-width: 760px) {
+@media (max-width: 820px) {
   .signin-page {
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     max-width: 32rem;
+    align-content: start;
+    justify-items: stretch;
   }
   .signin-intro {
     min-height: 0;
@@ -1908,7 +1961,13 @@ legend {
     inset: auto -5% 0 72%;
     height: 90%;
   }
-  .signin-card { width: 100%; }
+  .signin-card {
+    grid-row: 1;
+    width: 100%;
+  }
+  .signin-card .brand { margin-bottom: 1.2rem; }
+  .signin-card h1 { margin-bottom: 1rem; }
+  .signin-card .quiet { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (max-width: 580px) {
   .hero-text { width: 100%; padding: 1rem 33% 2.8rem 1rem; }
@@ -1926,9 +1985,21 @@ legend {
 .install-guide summary {
   cursor: pointer;
   font-weight: 700;
+  min-block-size: 44px;
+  padding-block: 10px;
 }
-.install-guide summary svg { vertical-align: middle; margin-inline: .25rem; color: var(--mint); }
 .install-guide p { color: var(--muted); }
+.install-options {
+  display: grid;
+  gap: .35rem;
+  justify-items: start;
+}
+.install-options > button, .install-status {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+.install-status > svg { color: var(--mint); }
 .chart-reading {
   display: flex;
   flex-wrap: wrap;
@@ -1977,8 +2048,8 @@ legend {
 .guide-section details { padding-block: .65rem; }
 .guide-section summary { cursor: pointer; font-weight: 650; }
 .guide-section details p { max-width: 70ch; }
-@media (max-width: 760px) {
-  .tour-card { inset-block-end: calc(5rem + env(safe-area-inset-bottom)); max-height: 56dvh; }
+@media (max-width: 820px) {
+  .tour-card { inset-block-end: calc(var(--mobile-bar) + .8rem); max-height: 56dvh; }
 }
 .public-guide { max-width: 52rem; margin: auto; padding: 2rem clamp(1rem, 4vw, 2rem); }
 
@@ -2047,4 +2118,39 @@ legend {
   .railnav .navitem { padding-block: .42rem; margin-block: .15rem; }
   .railnav .navlabel { padding-block: .55rem .35rem; }
   .railnav > div + div { margin-top: .55rem; }
+}
+
+@media (max-width: 820px) {
+  html {
+    scroll-padding-block: calc(62px + env(safe-area-inset-top)) calc(var(--mobile-bar) + 12px);
+  }
+  dialog {
+    max-block-size: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-inline-size: calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    overscroll-behavior: contain;
+  }
+  .form :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
+  .filters :is(input, select) {
+    min-block-size: 44px;
+    font-size: 16px;
+  }
+  .form .check, .radio-choice {
+    min-block-size: 38px;
+  }
+  .form button:not(.textlink), .answers button, .ticket .tabs button,
+  .dialog-inner .iconbtn, .tour-controls button {
+    min-block-size: 44px;
+  }
+  .form button, .answers button, .cardhead, .quickrow {
+    overflow-wrap: anywhere;
+  }
+  .guide-section summary, .financials summary {
+    min-block-size: 44px;
+    padding-block: .65rem;
+  }
+  .calc-answer strong, .stat strong { overflow-wrap: anywhere; }
+  .topbar .avatar { border-radius: 999px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rail.open { animation: none; }
 }

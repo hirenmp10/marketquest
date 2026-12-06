@@ -57,17 +57,27 @@ progress, trade settlement, wallets, or account IDs.
 
 ## Installation
 
-On Android, use **Chrome → Install app** or **Add to Home screen**. The optional
-debug-signed Android 7+ launcher opens the permanent site in your browser. It
-uses the same package and signer as the earlier 1.1 launcher. Verify the
-download against the SHA-256 published in the GitHub release before sideloading.
-For each installed browser context, sign in with the same account to restore
+On Android, open the intended site in Chrome and choose **Install app**. If
+Chrome shows **Add to Home screen** first, choose **Install** when offered.
+Launch the new icon from the app drawer and confirm Profile & settings shows
+**Running as an installed app**. A Chrome shortcut opens a browser tab. The
+legacy 1.1 APK also shows browser controls because it opens a Custom Tab. Use
+the installed web app for V1.0. Sign in with the same account to restore your
 progress.
 
 On iPhone, open MarketQuest in Safari, tap **Share → Add to Home Screen**,
 enable **Open as Web App** if offered, and tap **Add**. Open it from the home
 screen and sign in. Account changes and trading require a connection. The
 public field guide is available offline after the first online visit.
+
+A Trusted Web Activity is a free option for distributing an APK later.
+It needs a dedicated release signing key and a matching Digital Asset Links
+statement at `/.well-known/assetlinks.json` on the target HTTPS origin.
+Chrome shows browser controls when origin verification fails or when the user
+navigates outside a verified origin, as during Google sign-in. Any TWA APK
+needs an Android test that covers the verified launcher, the return from Google
+to MarketQuest in the same browser session, and upgrades signed with the same
+release key. The old debug signer should not be used to establish origin trust.
 
 ## Production integration gates
 

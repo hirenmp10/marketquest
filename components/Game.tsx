@@ -52,6 +52,7 @@ import {
 } from "./auth";
 import Home from "./Home";
 import AuthPanel from "./AuthPanel";
+import InstallGuide from "./InstallGuide";
 const loadAcademy = () => import("./Academy");
 const loadExchange = () => import("./Exchange");
 const loadMore = () => import("./More");
@@ -126,6 +127,14 @@ type InstallPrompt = Event & {
   prompt(): Promise<{ outcome: "accepted" | "dismissed" }>;
 };
 
+function applyTheme(theme: string) {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute(
+    "content",
+    theme === "light" ? "#eff4f2" : "#0b1014",
+  );
+}
+
 export default function Game({
   initial,
   hosted,
@@ -147,11 +156,11 @@ export default function Game({
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(
     null,
   );
-  const [installed, setInstalled] = useState(false);
+  const [standalone, setStandalone] = useState(false);
   useEffect(() => {
     const display = window.matchMedia("(display-mode: standalone)");
     const update = () =>
-      setInstalled(
+      setStandalone(
         display.matches ||
           (navigator as Navigator & { standalone?: boolean }).standalone ===
             true,
@@ -161,7 +170,6 @@ export default function Game({
       setInstallPrompt(event as InstallPrompt);
     };
     const complete = () => {
-      setInstalled(true);
       setInstallPrompt(null);
     };
     window.addEventListener("beforeinstallprompt", capture);
@@ -179,11 +187,35 @@ export default function Game({
     setInstallPrompt(null);
     try {
       const result = await installPrompt.prompt();
-      if (result.outcome === "accepted") setInstalled(true);
+      if (result.outcome === "accepted")
+        setToast("Open MarketQuest from the new app icon.");
     } catch {
       setToast("Use the browser’s install option to add MarketQuest.");
     }
   }
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeMenuButton = useRef<HTMLButtonElement>(null);
+  const closeMenu = useCallback(() => {
+    setMobile(false);
+    requestAnimationFrame(() => menuButton.current?.focus());
+  }, []);
+  useEffect(() => {
+    if (!mobile) return;
+    closeMenuButton.current?.focus();
+    const compact = window.matchMedia("(max-width: 820px)");
+    const onResize = () => {
+      if (!compact.matches) setMobile(false);
+    };
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    compact.addEventListener("change", onResize);
+    window.addEventListener("keydown", onKeydown);
+    return () => {
+      compact.removeEventListener("change", onResize);
+      window.removeEventListener("keydown", onKeydown);
+    };
+  }, [mobile, closeMenu]);
   const authGeneration = useRef(0);
   const signInFeedback = useRef(openedGoogleReturn ? "Signed in with Google." : "");
   const initialRequest = useRef<Promise<
@@ -321,13 +353,14 @@ export default function Game({
         .catch(() => start());
     let t = "dark";
     try {
-      t = localStorage.getItem("mq-theme") || "dark";
+      if (localStorage.getItem("mq-theme") === "light") t = "light";
     } catch {
       /* Embedded storage can be restricted. */
     }
-    document.documentElement.dataset.theme = t;
+    applyTheme(t);
     queueMicrotask(() => setTheme(t));
     const pop = () => {
+      setMobile(false);
       const p = location.pathname.split("/")[1] || "home";
       if (views.includes(p as View)) setView(p as View);
     };
@@ -395,7 +428,7 @@ export default function Game({
   const toggle = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
-    document.documentElement.dataset.theme = next;
+    applyTheme(next);
     try {
       localStorage.setItem("mq-theme", next);
     } catch {
@@ -430,7 +463,7 @@ export default function Game({
   if (s && progress?.status === "active" && progress.step < 2) {
     return (
       <main id="main" className="intro-screen">
-        <Context.Provider value={{ s, go, cmd, notify: setToast, busy, message: toast, installed, installApp: installPrompt ? installApp : undefined }}>
+        <Context.Provider value={{ s, go, cmd, notify: setToast, busy, message: toast, standalone, installApp: installPrompt ? installApp : undefined }}>
           <Suspense fallback={<p role="status">Opening your introduction…</p>}>
             <Onboarding view={v} />
           </Suspense>
@@ -490,6 +523,7 @@ export default function Game({
             )}
           </div>
           <Link className="quiet" href="/help">Help & User Guide</Link>
+          {!standalone && <InstallGuide standalone={false} install={installPrompt ? installApp : undefined} />}
           {toast && <p role="status">{toast}</p>}
           {!signInRequired && error && (
             <div className="signin-retry">
@@ -505,17 +539,32 @@ export default function Game({
   }
   return (
     <div className="shell">
-      <a className="skip" href="#main">
+      <a className="skip" href="#main" inert={mobile}>
         Skip to content
       </a>
       {mobile && (
-        <button
-          aria-label="Close navigation"
+        <div
+          aria-hidden="true"
           className="scrim"
-          onClick={() => setMobile(false)}
+          onClick={closeMenu}
         />
       )}
-      <aside className={mobile ? "rail open" : "rail"}>
+      <aside
+        id="workspace-navigation"
+        className={mobile ? "rail open" : "rail"}
+        aria-label="Workspace navigation"
+      >
+        {mobile && (
+          <button
+            ref={closeMenuButton}
+            type="button"
+            className="drawer-close iconbtn"
+            aria-label="Close navigation"
+            onClick={closeMenu}
+          >
+            <X size={20} />
+          </button>
+        )}
         <Link
           className="brand"
           href="/"
@@ -558,12 +607,15 @@ export default function Game({
           </button>
         </div>
       </aside>
-      <div className="mainwrap">
+      <div className="mainwrap" inert={mobile}>
         <header className="topbar">
           <div className="crumb">
             <button
+              ref={menuButton}
               className="mobile-menu iconbtn"
               aria-label="Open navigation"
+              aria-expanded={mobile}
+              aria-controls="workspace-navigation"
               onClick={() => setMobile(true)}
             >
               <Menu size={19} />
@@ -601,7 +653,7 @@ export default function Game({
             </p>
           )}
           {s ? (
-            <Context.Provider value={{ s, go, cmd, notify: setToast, busy, message: toast, installed, installApp: installPrompt ? installApp : undefined }}>
+            <Context.Provider value={{ s, go, cmd, notify: setToast, busy, message: toast, standalone, installApp: installPrompt ? installApp : undefined }}>
               <Suspense
                 fallback={
                   <div
@@ -680,7 +732,7 @@ export default function Game({
           <span>Learn. Practice. Grow.</span>
         </footer>
       </div>
-      <nav aria-label="Mobile navigation" className="bottomnav">
+      <nav aria-label="Mobile navigation" className="bottomnav" inert={mobile}>
         {(
           [
             ["home", LayoutDashboard, "Home"],

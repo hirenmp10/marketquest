@@ -18,6 +18,7 @@ export default function MarketChart({
       <div className="chart-plot">
         <svg
           viewBox="0 0 560 203"
+          preserveAspectRatio="none"
           role="img"
           aria-label={
             "Simulated " +

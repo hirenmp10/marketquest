@@ -23,10 +23,11 @@ export const metadata: Metadata = {
   },
 };
 export const viewport: Viewport = {
-  themeColor: "#0a1114",
+  themeColor: "#0b1014",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  interactiveWidget: "resizes-content",
 };
 export default function RootLayout({
   children,
@@ -34,7 +35,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en-IN">
+    <html lang="en-IN" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: 'try { if (localStorage.getItem("mq-theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}',
+          }}
+        />
+      </head>
       <body>{children}</body>
     </html>
   );

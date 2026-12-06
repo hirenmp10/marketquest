@@ -140,3 +140,12 @@ consent. The application sends selected public curriculum content.
 See the [V1.0 release report and rollback instructions](V1_RELEASE.md) for
 the content review, browser and authentication evidence, APK verification,
 scheduler results and remaining production authentication gates.
+
+The mobile release review found that the legacy Android APK launches a
+Custom Tab. The supported V1.0 installation uses the web app manifest.
+The review distinguishes an install prompt from a standalone launch, tests
+the screen layouts at compact phone through desktop widths, and checks keyboard
+navigation in the mobile menu. A real desktop Chromium app window persisted
+the local learner session and theme after relaunch and opened the offline
+guide. A physical Android and iPhone install and the hosted Google return
+still need device verification before production promotion.

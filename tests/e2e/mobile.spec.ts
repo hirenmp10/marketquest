@@ -1,4 +1,31 @@
 import { test, expect, devices } from "@playwright/test";
+
+test("compact navigation keeps closed links out of the keyboard path", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/profile");
+  const rail = page.getByLabel("Workspace navigation", { exact: true });
+  const menu = page.getByRole("button", { name: "Open navigation" });
+  const bottom = page.getByRole("navigation", { name: "Mobile navigation" });
+  await expect(rail).toBeHidden();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await menu.click();
+  await expect(rail).toBeVisible();
+  await expect(
+    rail.getByRole("button", { name: "Close navigation" }),
+  ).toBeFocused();
+  await expect(bottom).toHaveAttribute("inert", "");
+  await page.keyboard.press("Escape");
+  await expect(rail).toBeHidden();
+  await expect(menu).toBeFocused();
+  const market = bottom.getByRole("link", { name: "Market" });
+  expect((await market.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await market.click();
+  await expect(page.getByRole("heading", { name: "Market simulator" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
 for (const name of ["iPhone 13", "Pixel 7"] as const) {
   test(
     name + " reads a saved daily session and the install manifest",

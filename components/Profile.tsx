@@ -1,10 +1,11 @@
 "use client";
 import { explorerAvatars, avatarXp } from "@/lib/curriculum";
 import { useState } from "react";
-import { Download, Moon, Sun, Save, ShieldCheck } from "lucide-react";
+import { Moon, Sun, Save, ShieldCheck } from "lucide-react";
 import { useGame, PageHead, Dialog, Chip } from "./shared";
 import { getAuth } from "./auth";
 import AuthPanel from "./AuthPanel";
+import InstallGuide from "./InstallGuide";
 export default function Profile({
   theme,
   toggle,
@@ -12,7 +13,7 @@ export default function Profile({
   theme: string;
   toggle: () => void;
 }) {
-  const { s, go, cmd, notify, busy, installApp, installed } = useGame(),
+  const { s, go, cmd, notify, busy, installApp, standalone } = useGame(),
     p = s.profile.preferences;
   const [zone, setZone] = useState(p.zone || "Asia/Kolkata"),
     [quietFrom, setQuietFrom] = useState(p.quietFrom || "21:00"),
@@ -255,34 +256,7 @@ export default function Profile({
             </button>
           </section>
           <section className="panel feature">
-            {installed ? (
-              <p>MarketQuest is installed on this device.</p>
-            ) : (
-              installApp && (
-                <button className="primary" onClick={installApp}>
-                  Install MarketQuest
-                </button>
-              )
-            )}
-            <details className="install-guide">
-              <summary>
-                <Download size={17} /> Install MarketQuest
-              </summary>
-              <p>
-                <strong>Android:</strong> In Chrome, open the browser menu and
-                select Install app or Add to Home screen.
-              </p>
-              <p>
-                <strong>iPhone:</strong> In Safari, tap Share, then Add to Home
-                Screen.
-              </p>
-              {s.mode === "hosted" && (
-                <p>
-                  Sign in with the same account on another device to pick up
-                  your progress.
-                </p>
-              )}
-            </details>
+            <InstallGuide standalone={standalone} install={installApp} />
           </section>
           <section className="panel feature">
             <h2>
