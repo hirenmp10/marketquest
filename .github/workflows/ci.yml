@@ -32,12 +32,12 @@ jobs:
           retention-days: 5
 
       - name: Smoke-test the public production release
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/release/phase-2' || github.ref == 'refs/heads/phase-4/intelligent-learning')
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/release/phase-2' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.ref == 'refs/heads/phase-4/intelligent-learning')
         env:
-          MQ_LIVE_ORIGIN: ${{ github.ref == 'refs/heads/release/phase-2' && 'https://marketquest-two.vercel.app' || 'https://marketquest-auth-test.vercel.app' }}
+          MQ_LIVE_ORIGIN: ${{ github.ref == 'refs/heads/phase-4/intelligent-learning' && 'https://marketquest-auth-test.vercel.app' || 'https://marketquest-two.vercel.app' }}
         run: node scripts/verify-public.mjs
       - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/release/phase-2' || github.ref == 'refs/heads/phase-4/intelligent-learning')
+        if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/release/phase-2' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.ref == 'refs/heads/phase-4/intelligent-learning')
         with:
           name: public-production-check
           path: test-results/public/

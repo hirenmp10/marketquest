@@ -53,6 +53,18 @@ try {
     const response = await page.goto(origin.href, { waitUntil: "networkidle" });
     assert.equal(response?.status(), 200, "Public landing page");
     await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+    if (origin.hostname === "marketquest-two.vercel.app") {
+      assert.equal(await page.getByRole("button", { name: "Continue with Google" }).count(), 0);
+      const manifest = await context.request.get(new URL("/manifest.webmanifest", origin).href);
+      assert.equal(manifest.status(), 200, "Installed-app manifest");
+      assert.equal((await manifest.json()).display, "standalone");
+      const worker = await context.request.get(new URL("/sw.js", origin).href);
+      assert.equal(worker.status(), 200, "Installed-app service worker");
+      const workspace = await context.request.post(new URL("/api/game", origin).href, {
+        data: { op: "state" },
+      });
+      assert.equal(workspace.status(), 401, "Anonymous access to workspace data");
+    }
     await page
       .getByRole("heading", { name: /Get better with money/ })
       .waitFor();
