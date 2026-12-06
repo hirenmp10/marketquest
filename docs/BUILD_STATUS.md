@@ -1,5 +1,27 @@
 # MarketQuest release checkpoint
 
+## Adaptive learning candidate
+
+The optional seven-question placement check and paired world assessments use
+the existing assessment and mastery tables. Each objective has its own
+recommended difficulty. Every lesson is available directly with a Foundation
+through Expert difficulty control. Passing both checks on a topic in a world
+assessment can mark it mastered. A correct independent expert exercise can
+raise a mastered topic to expert. Hints, mistakes and missed days leave
+previously demonstrated mastery intact.
+
+Daily plans use topic scores, revision dates, recent mistakes, chosen example
+settings, learning goals and 5–30 minutes of study time. Unopened plans can
+adapt after new assessment evidence. Opened and submitted plans retain their
+questions. The scheduler uses the same recommendation for reminders.
+
+The isolated authentication fixture exercises a synthetic age-10 guardian
+learner and an adult beginner through the authenticated application. It checks
+expert investing, foundational banking, a second-device sign-in, separate
+daily plans, wallet preservation, private sharing restrictions and consent
+withdrawal. The adaptive engine uses offline curriculum. This candidate
+requires no new schema migration and is separate from the V1.0 release.
+
 ## Phase 2 release candidate · 2 December 2026
 
 Based on `9c17024`. The permanent deployment targets a Vercel Node 24 application with Supabase Auth, PostgreSQL and Cron. The [deployment and activation guide](PHASE_2.md) includes account mapping, migrations, mobile installation, provider activation, cost assumptions and a live-site smoke test.

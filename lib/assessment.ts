@@ -2,6 +2,9 @@ import { randomInt, randomUUID } from "node:crypto";
 import { DomainError, type Tx } from "./db";
 import { dayIST, objectives, worlds } from "./curriculum";
 import { createLesson } from "./lessons";
+import { recordEvidence, type LessonLevel } from "./learning";
+
+const placementTopics = ["1-3", "2-1", "3-3", "2-3", "5-5", "7-1", "10-1"];
 
 type Question = {
   objective: string;
@@ -9,6 +12,7 @@ type Question = {
   choices: string[];
   correct: number;
   reason: string;
+  level?: LessonLevel;
 };
 type AssessmentRow = {
   id: string;
@@ -17,33 +21,27 @@ type AssessmentRow = {
   world: number;
 };
 export async function startAssessment(tx: Tx, owner: string, world: number) {
-  const topics = objectives.filter((o) => o.world === world);
-  const done = new Set(
-    (
-      await tx.rows<{ event: string }>("SELECT event FROM xp WHERE owner=?", [
-        owner,
-      ])
-    ).map((r) => r.event),
-  );
-  if (!topics.length || !topics.every((t) => done.has("lesson/" + t.id)))
-    throw new DomainError(
-      "Complete this world’s lessons to begin its mastery assessment",
-    );
+  const topics = world === 0 ? placementTopics : objectives.filter((o) => o.world === world).map((o) => o.id);
+  if (!topics.length) throw new DomainError("Unknown learning world");
   let [row] = await tx.rows<AssessmentRow>(
     "SELECT * FROM assessments WHERE owner=? AND world=? AND result IS NULL",
     [owner, world],
   );
   if (!row) {
-    const questions = topics.map((t) => {
-      const l = createLesson(t.id, randomInt(120), 2);
+    if (world === 0) await tx.run(
+      "INSERT INTO worlds(id,title) VALUES(0,'Knowledge placement') ON CONFLICT DO NOTHING",
+    );
+    const questions = topics.flatMap((topic) => (world === 0 ? [1] : [1, 2]).map((score) => {
+      const l = createLesson(topic, randomInt(10000), score);
       return {
-        objective: t.id,
+        objective: topic,
         prompt: l.scenario,
         choices: l.choices,
         correct: l.correct,
         reason: l.reason,
+        level: l.difficulty,
       };
-    });
+    }));
     row = {
       id: randomUUID(),
       questions: JSON.stringify(questions),
@@ -88,7 +86,24 @@ export async function gradeAssessment(
       reason: q.reason,
     })),
   };
-  if (passed) {
+  const byTopic = new Map<string, { level: LessonLevel; correct: boolean }[]>();
+  qs.forEach((q, i) => {
+    const results = byTopic.get(q.objective) ?? [];
+    results.push({ level: q.level ?? "Foundation", correct: q.correct === picks[i] });
+    byTopic.set(q.objective, results);
+  });
+  for (const [topic, results] of byTopic) {
+    const correct = results.filter((item) => item.correct);
+    if (correct.length) await recordEvidence(tx, owner, topic, {
+      correct: true,
+      level: correct.at(-1)!.level,
+      demonstrated: results.length >= 2 && correct.length === results.length,
+    });
+    if (correct.length < results.length) await recordEvidence(tx, owner, topic, {
+      correct: false, level: "Foundation",
+    });
+  }
+  if (passed && row.world !== 0) {
     const event = "world/" + row.world;
     const [prior] = await tx.rows(
       "SELECT event FROM xp WHERE owner=? AND event=?",

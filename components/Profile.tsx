@@ -1,5 +1,6 @@
 "use client";
 import { explorerAvatars, avatarXp } from "@/lib/curriculum";
+import { learningContexts, learningTimes, lessonDifficulties } from "@/lib/onboarding";
 import { useState } from "react";
 import { Moon, Sun, Save, ShieldCheck } from "lucide-react";
 import { useGame, PageHead, Dialog, Chip } from "./shared";
@@ -23,6 +24,8 @@ export default function Profile({
     [level, setLevel] = useState(p.level || "Beginner"),
     [goal, setGoal] = useState(p.goal || "Manage my allowance"),
     [minutes, setMinutes] = useState(p.minutes || "20"),
+    [context, setContext] = useState(p.context || learningContexts[0]),
+    [difficulty, setDifficulty] = useState(p.difficulty || lessonDifficulties[1]),
     [reminder, setReminder] = useState(p.reminder || "18:00"),
     [remind, setRemind] = useState(p.remind === "on"),
     [topics, setTopics] = useState(p.topics || ""),
@@ -52,6 +55,8 @@ export default function Profile({
                 level,
                 goal,
                 minutes,
+                context,
+                difficulty,
                 reminder,
                 remind,
                 zone,
@@ -107,11 +112,23 @@ export default function Profile({
               value={minutes}
               onChange={(e) => setMinutes(e.target.value)}
             >
-              {["10", "20", "30"].map((x) => (
+              {learningTimes.map((x) => (
                 <option value={x} key={x}>
                   {x} minutes
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            Example settings
+            <select value={context} onChange={(e) => setContext(e.target.value)}>
+              {learningContexts.map((value) => <option key={value}>{value}</option>)}
+            </select>
+          </label>
+          <label>
+            Practice preference
+            <select value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+              {lessonDifficulties.map((value) => <option key={value}>{value}</option>)}
             </select>
           </label>
           <label>

@@ -1,8 +1,8 @@
 import { type Tx, mode } from "./db";
 import { book, settle, marketRules, type Order } from "./trading";
 import { marketSnapshot, tickNow } from "./market";
-import { dayIST, streakOf, objectives } from "./curriculum";
-import { type Mastery } from "./lessons";
+import { dayIST, streakOf } from "./curriculum";
+import { challengeObjective, recommendObjective, type Mastery } from "./learning";
 import { leagues } from "./social";
 import { isAdmin } from "./identity";
 import type { PrivateLearning } from "./privacy";
@@ -201,9 +201,8 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
     ).length,
     completed,
     mastery,
-    next:
-      objectives.find((o) => !completed.includes(o.id))?.id ??
-      objectives.at(-1)!.id,
+    next: recommendObjective(mastery, completed).id,
+    challenge: challengeObjective(mastery),
     market,
     wallet,
     orders,

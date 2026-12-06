@@ -5,7 +5,6 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  LockKeyhole,
   Clock3,
   Flag,
   RotateCcw,
@@ -15,6 +14,7 @@ import { useGame, PageHead, Island, Dialog, Chip } from "./shared";
 import MasteryCheck from "./MasteryCheck";
 import { worlds, objectives } from "@/lib/curriculum";
 import type { Lesson } from "@/lib/lessons";
+import { lessonLevels, levelForScore, type LessonLevel } from "@/lib/learning";
 type Assigned = Omit<Lesson, "correct" | "reason"> & {
   id: string;
   source: string;
@@ -23,28 +23,39 @@ type Assigned = Omit<Lesson, "correct" | "reason"> & {
 export default function Academy() {
   const { s, cmd, busy } = useGame(),
     next = objectives.find((x) => x.id === s.next)!;
+  const skills = new Map(s.mastery.map((item) => [item.objective, item.score]));
+  const achieved = new Set([...s.completed, ...s.mastery.filter((m) => m.score >= 3).map((m) => m.objective)]);
   const [expanded, expand] = useState(next.world),
     [lesson, show] = useState<Assigned | null>(null),
+    [hint, setHint] = useState<string | null>(null),
     [choice, pick] = useState<number | null>(null),
     [feedback, setFeedback] = useState<{
       ok: boolean;
       reason: string;
       earned: number;
     } | null>(null);
-  const start = async (id: string) => {
-    const r = await cmd<Assigned>("lesson", id);
+  const start = async (id: string, level?: LessonLevel, fresh = false) => {
+    const r = await cmd<Assigned>("lesson", level || fresh ? { objective: id, level, fresh, previous: lesson?.id } : id);
     if (r) {
+      expand(objectives.find((o) => o.id === id)!.world);
       show(r.result);
       pick(null);
+      setHint(null);
       setFeedback(null);
     }
   };
   const autoStart = useEffectEvent(start);
   useEffect(() => {
     const id = sessionStorage.getItem("mq-open-objective");
+    const world = Number(sessionStorage.getItem("mq-open-world"));
+    sessionStorage.removeItem("mq-open-world");
+    if (!id && world >= 1 && world <= worlds.length)
+      queueMicrotask(() => expand(world));
     if (id) {
       sessionStorage.removeItem("mq-open-objective");
-      queueMicrotask(() => void autoStart(id));
+      const level = sessionStorage.getItem("mq-open-level");
+      sessionStorage.removeItem("mq-open-level");
+      queueMicrotask(() => void autoStart(id, level === "Expert" ? "Expert" : undefined));
     }
   }, []);
   const submit = async () => {
@@ -60,7 +71,7 @@ export default function Academy() {
       <PageHead
         eyebrow="FINANCE ACADEMY"
         title="Learning atlas"
-        sub="Explore twelve worlds of money skills at your own pace."
+        sub="Learn at your level of understanding across twelve worlds of money skills."
       />
       <div className="academy-summary panel" data-tour-anchor="worlds">
         <span className="icon-tile mint">
@@ -68,19 +79,28 @@ export default function Academy() {
         </span>
         <div className="grow">
           <b>
-            {s.completed.length} of {objectives.length} objectives completed
+            {achieved.size} of {objectives.length} skills completed or mastered
           </b>
-          <progress max={objectives.length} value={s.completed.length} />
+          <progress aria-label="Academy progress" max={objectives.length} value={achieved.size} />
         </div>
         <Chip>World {next.world} of 12</Chip>
       </div>
+      <section className="panel worldbody learning-placement" aria-labelledby="placement-heading">
+        <div>
+          <h2 id="placement-heading">Find your starting point</h2>
+          <p>Try a short optional check or start with the basics. Explore any topic and change difficulty as you go.</p>
+        </div>
+        <MasteryCheck world={0} />
+        <button className="lessonrow" onClick={() => start("1-1", "Foundation")} disabled={busy}>
+          <BookOpen /><span>Start from the basics</span><ArrowRight />
+        </button>
+      </section>
       <div className="worlds">
         {worlds.map((w) => {
           const complete = w.topics.filter((_, index) =>
-            s.completed.includes(w.id + "-" + (index + 1)),
+            achieved.has(w.id + "-" + (index + 1)),
           ).length;
           const active = w.id === next.world,
-            open = w.id <= next.world,
             detail = w.id === expanded;
           return (
             <section
@@ -97,53 +117,34 @@ export default function Academy() {
                   <small>WORLD {String(w.id).padStart(2, "0")}</small>
                   <b>{w.name}</b>
                   <span>{w.description}</span>
-                  {open && (
-                    <progress
-                      aria-label={w.name + " skills completed"}
-                      max={w.topics.length}
-                      value={complete}
-                    />
-                  )}
+                  <progress aria-label={w.name + " skills completed or mastered"} max={w.topics.length} value={complete} />
                 </span>
-                {!open ? <LockKeyhole size={16} /> : <ChevronDown size={17} />}
+                <ChevronDown size={17} />
               </button>
               {detail && (
                 <div className="worldbody">
                   {objectives
                     .filter((o) => o.world === w.id)
                     .map((o) => {
-                      const done = s.completed.includes(o.id),
-                        available = done || o.id === s.next;
+                      const done = achieved.has(o.id);
+                      const score = skills.get(o.id) ?? 0;
                       return (
                         <button
                           className="lessonrow"
                           data-tour-anchor={o.id === s.next ? "lesson" : undefined}
-                          disabled={!available || busy}
+                          disabled={busy}
                           key={o.id}
                           onClick={() => start(o.id)}
                         >
-                          {done ? (
-                            <Check />
-                          ) : available ? (
-                            <Flag />
-                          ) : (
-                            <LockKeyhole />
-                          )}
-                          <span>{o.title}</span>
-                          {done ? (
-                            <RotateCcw />
-                          ) : available ? (
-                            <ArrowRight />
-                          ) : null}
+                          {done ? <Check /> : <Flag />}
+                          <span>{o.title}<small className="lesson-level">
+                            {score >= 3 ? "Mastered · " : ""}{levelForScore(score)}
+                          </small></span>
+                          {done ? <RotateCcw /> : <ArrowRight />}
                         </button>
                       );
                     })}
-                  <MasteryCheck
-                    world={w.id}
-                    ready={w.topics.every((_, i) =>
-                      s.completed.includes(w.id + "-" + (i + 1)),
-                    )}
-                  />
+                  <MasteryCheck world={w.id} />
                 </div>
               )}
             </section>
@@ -164,10 +165,38 @@ export default function Academy() {
             <b>Try the idea</b>
             <p>{lesson.application}</p>
           </div>
+          {lesson.prerequisites.length > 0 && (
+            <button className="secondary lesson-prerequisite" disabled={busy} onClick={() => {
+              const current = objectives.find((item) => item.id === lesson.objective)!;
+              void start(current.world + "-" + current.index, "Foundation");
+            }}>Review {lesson.prerequisites[0]}</button>
+          )}
+          <div className="lesson-adapt">
+            <label>
+              Lesson difficulty
+              <select value={lesson.difficulty} disabled={busy} onChange={(event) =>
+                void start(lesson.objective, event.target.value as LessonLevel, true)
+              }>
+                {lessonLevels.map((level) => <option key={level}>{level}</option>)}
+              </select>
+            </label>
+            {lesson.difficulty !== "Foundation" && <button className="secondary" disabled={busy} onClick={() => start(lesson.objective, "Foundation", true)}>
+              Explain this more simply
+            </button>}
+            <button className="secondary" disabled={busy} onClick={() => start(lesson.objective, lesson.difficulty, true)}>
+              {feedback || hint ? "Try a fresh exercise" : "Show another example"}
+            </button>
+          </div>
           <h3>
             <Target size={17} /> Knowledge check
           </h3>
           <p>{lesson.scenario}</p>
+          {!feedback?.ok && <div className="lesson-hint">
+            {hint ? <p role="status">{hint}</p> : <button className="secondary" disabled={busy} onClick={async () => {
+              const response = await cmd<{ example: string }>("lessonHint", lesson.id);
+              if (response) setHint(response.result.example);
+            }}>Show a hint</button>}
+          </div>}
           <div className="answers">
             {lesson.choices.map((c, i) => (
               <button
@@ -220,7 +249,7 @@ export default function Academy() {
           )}
           <small className="source">
             {lesson.source} · {lesson.sources.join(", ")}
-            {lesson.preparation.startsWith("Provider unavailable")
+              {lesson.preparation?.startsWith("Provider unavailable")
               ? " · " + lesson.preparation
               : ""}
           </small>

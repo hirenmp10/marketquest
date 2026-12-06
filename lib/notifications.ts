@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { dayIST, objectives } from "./curriculum";
 import { mode, transaction, type Tx } from "./db";
-import { assign, seed } from "./lessons";
+import { seed } from "./lessons";
 import { learningPrivacy } from "./privacy";
 export const timeZones = [
   "Asia/Kolkata",
@@ -104,7 +104,7 @@ export async function buildReminders(tx: Tx, date: Date) {
     auth_metadata?: Record<string, unknown>;
   }>(
     `SELECT p.id,p.adult,p.onboarded,p.preferences,
-      EXISTS(SELECT 1 FROM xp WHERE owner=p.id) AS has_learning
+      (EXISTS(SELECT 1 FROM xp WHERE owner=p.id) OR EXISTS(SELECT 1 FROM mastery WHERE owner=p.id)) AS has_learning
       ${hosted ? ", u.raw_app_meta_data AS auth_metadata" : ""}
       FROM profiles p
       ${hosted ? "JOIN auth.users u ON u.id::text=p.id" : ""}`,
@@ -156,18 +156,8 @@ export async function buildReminders(tx: Tx, date: Date) {
     );
     let body = "Your academy session is ready.";
     if (!already) {
-      const done = new Set(
-        (
-          await tx.rows<{ event: string }>(
-            "SELECT event FROM xp WHERE owner=?",
-            [p.id],
-          )
-        ).map((x) => x.event),
-      );
-      const next =
-        objectives.find((o) => !done.has("lesson/" + o.id)) ?? objectives[0];
-      const lesson = await assign(tx, p.id, next.id);
-      body = "Your next academy session is ready: " + lesson.title + ".";
+      const next = objectives.find((item) => item.id === JSON.parse(session.plan).objective);
+      if (next) body = "Your next academy session is ready: " + next.title + ".";
       await tx.run("INSERT INTO notices VALUES(?,?,?,?)", [
         p.id,
         "lesson",

@@ -90,9 +90,7 @@ it("prevents concurrent overspend across distinct requests", async () => {
   expect(b.cash + b.holdings[0].basis).toBe(10000000);
 });
 it("binds assignments, updates mastery and awards XP exactly once", async () => {
-  await expect(transaction((tx) => assign(tx, user, "1-2"))).rejects.toThrow(
-    "previous",
-  );
+  expect((await transaction((tx) => assign(tx, user, "1-2"))).title).toBe("Income and expenses");
   const l = await transaction((tx) => assign(tx, user, "1-1"));
   const right = createLesson("1-1", 0, 0).correct;
   await expect(

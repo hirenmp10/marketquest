@@ -2,9 +2,12 @@ import { z } from "zod";
 import { companies } from "./market";
 import { checks } from "./checks";
 import { examples } from "./examples";
-import { objectives, worlds, reviewDay, dayIST } from "./curriculum";
-import { randomUUID, createHash } from "node:crypto";
+import { objectives, worlds, dayIST } from "./curriculum";
+import { randomInt, randomUUID, createHash } from "node:crypto";
 import { DomainError, type Tx } from "./db";
+import { lessonLevels, levelForScore, recordEvidence, type LessonLevel, type Mastery } from "./learning";
+import { learningContexts } from "./onboarding";
+import { expertExercise } from "./advanced";
 export const lessonSchema = z
   .object({
     title: z.string().min(2).max(120),
@@ -18,19 +21,14 @@ export const lessonSchema = z
     choices: z.array(z.string().max(400)).length(3),
     correct: z.number().int().min(0).max(2),
     reason: z.string().max(800),
-    difficulty: z.enum(["Foundation", "Practice", "Mastery"]),
+    difficulty: z.enum(lessonLevels),
     summary: z.string().max(800),
     xp: z.number().int().nonnegative(),
     sources: z.array(z.string()),
   })
   .strict();
 export type Lesson = z.infer<typeof lessonSchema>;
-export type Mastery = {
-  objective: string;
-  score: number;
-  attempts: number;
-  review: string;
-};
+export type { Mastery } from "./learning";
 export async function seed(tx: Tx) {
   const version = "curriculum-v3";
   const [existing] = await tx.rows("SELECT value FROM settings WHERE key=?", [
@@ -112,6 +110,7 @@ export function createLesson(
   variant: number,
   score: number,
   reference?: string,
+  context?: string,
 ): Lesson {
   const o = objectives.find((a) => a.id === id);
   if (!o) throw new DomainError("Unknown learning objective");
@@ -154,60 +153,83 @@ export function createLesson(
   ];
   const conceptual = !numericTopics[n].includes(o.index) || variant % 2 === 1;
   const [question, right, alt1, alt2] = checks[n][o.index];
-  const ans = conceptual ? right : String(result);
-  const choices = conceptual
+  let ans = conceptual ? right : String(result);
+  let choices = conceptual
     ? [right, alt1, alt2]
     : [
         ans,
         String(result + Math.max(1, Math.round(result * 0.15))),
         String(Math.max(0, result - 1)),
       ];
+  const difficulty = levelForScore(score);
+  let scenario = conceptual ? question : numeric;
+  let reason = conceptual
+    ? reference || o.reference
+    : tasks[n][1] + " The result is " + result + ".";
+  const expert = difficulty === "Expert" ? expertExercise(id, A, B) : undefined;
+  if (expert) {
+    ans = String(expert.value);
+    choices = [ans, String(expert.value + 25), String(Math.max(0, expert.value - 15))];
+    scenario = expert.prompt;
+    reason = expert.reason + " The result is " + ans + ".";
+  } else if (difficulty === "Expert" || difficulty === "Mastery") {
+    const related = (o.index + 1 + (variant % (w.topics.length - 1))) % w.topics.length;
+    const [followUp, correct, incorrect] = checks[n][related];
+    // Both conclusions must hold. Rotate the related concept between attempts.
+    scenario = question + " Then consider this related decision. " + followUp;
+    ans = right + " / " + correct;
+    choices = [ans, alt1 + " / " + correct, right + " / " + incorrect];
+    reason = (reference || o.reference) + " Related concept: " + objectives.find((item) =>
+      item.world === o.world && item.index === related,
+    )!.reference;
+  }
   const shift = (variant + o.world + o.index) % 3;
   const rotated = [...choices.slice(shift), ...choices.slice(0, shift)];
+  const settings = [
+    ["a class trip budget", "a fictional school bookshop", "a family grocery plan"],
+    ["a community event budget", "a fictional school enterprise", "saving for a group project"],
+    ["a fictional first-pay budget", "a commute and savings plan", "a fictional seller with irregular income"],
+    ["a fictional household budget", "a fictional small business", "planning for changing household expenses"],
+  ];
+  const contextIndex = learningContexts.findIndex((value) => value === context);
+  const setting = settings[Math.max(0, contextIndex)][variant % 3];
+  const approvedReference = reference || o.reference;
+  const explanation = difficulty === "Foundation"
+    ? approvedReference + " Work through the example one step at a time. Start by naming what changes and what stays the same."
+    : difficulty === "Expert"
+      ? approvedReference + " Before answering, test how your conclusion would change if one assumption were different."
+      : approvedReference;
+  const applications = [
+    "List the information you need, then explain one safe choice.",
+    "Compare two possible choices. What would you give up by taking each one?",
+    "Change one assumption and explain how it would affect your decision.",
+  ];
   return lessonSchema.parse({
     title: o.title,
     objective: o.id,
     prerequisites: o.index ? [w.topics[o.index - 1]] : [],
-    minutes: score > 1 ? 8 : 6,
-    explanation: reference || o.reference,
+    minutes: difficulty === "Expert" ? 10 : score > 1 ? 8 : 5,
+    explanation,
     example: examples[n][o.index],
     application:
       "Use the idea of " +
       o.title.toLowerCase() +
-      " to explain one decision a student could face this week. Identify the cost, benefit or risk that matters.",
-    scenario: conceptual ? question : numeric,
+      " to explain a decision in " + setting + ". " +
+      applications[variant % applications.length],
+    scenario,
     choices: rotated,
     correct: rotated.indexOf(ans),
-    reason: conceptual
-      ? reference || o.reference
-      : tasks[n][1] + " The result is " + result + ".",
-    difficulty:
-      score >= 2 ? "Mastery" : score === 1 ? "Practice" : "Foundation",
+    reason,
+    difficulty,
     summary: conceptual ? reference || o.reference : tasks[n][1],
     xp: 40,
     sources: ["MarketQuest Academy · " + w.name],
   });
 }
-export async function assign(tx: Tx, owner: string, objective: string) {
+export async function assign(tx: Tx, owner: string, objective: string, options?: { level?: LessonLevel; fresh?: boolean; previous?: string }) {
   const o = objectives.find((x) => x.id === objective);
   if (!o) throw new DomainError("Unknown objective");
-  const m = await tx.rows<Mastery>("SELECT * FROM mastery WHERE owner=?", [
-    owner,
-  ]);
-  const previous = objectives[objectives.indexOf(o) - 1];
-  if (
-    previous &&
-    !(
-      await tx.rows("SELECT event FROM xp WHERE owner=? AND event=?", [
-        owner,
-        "lesson/" + previous.id,
-      ])
-    ).length
-  )
-    throw new DomainError(
-      "Complete the previous lesson to unlock this objective",
-    );
-  const v = m.find((x) => x.objective === o.id);
+  const [v] = await tx.rows<Mastery>("SELECT * FROM mastery WHERE owner=? AND objective=?", [owner, o.id]);
   const approved = await tx.rows<{ id: string; body: string }>(
     "SELECT id,body FROM lessons WHERE objective=? AND status='approved' AND source!='studio' ORDER BY id",
     [o.id],
@@ -217,18 +239,30 @@ export async function assign(tx: Tx, owner: string, objective: string) {
     [owner],
   );
   const prefs = JSON.parse(p.preferences);
-  const applied =
-    prefs.assessment === "essentials" && prefs.level !== "Beginner" ? 1 : 0;
-  const body = createLesson(
+  const requested = options?.level;
+  const level = requested ?? levelForScore(v?.score ?? 0);
+  const variant = options?.fresh ? randomInt(10000) : v?.attempts ?? 0;
+  let body = createLesson(
     o.id,
-    (v?.attempts ?? 0) + applied,
-    v?.score ?? (prefs.difficulty === "Challenge" ? 2 : prefs.difficulty === "Guided" ? 0 : applied),
+    variant,
+    level === "Expert" ? 4 : lessonLevels.indexOf(level),
+    undefined,
+    prefs.context,
   );
+  if (options?.fresh && options.previous) {
+    const [previous] = await tx.rows<{ body: string }>(
+      "SELECT lessons.body FROM lessons JOIN assignments ON assignments.lesson=lessons.id WHERE owner=? AND objective=? AND id=?",
+      [owner, o.id, options.previous],
+    );
+    if (previous && (JSON.parse(previous.body) as Lesson).application === body.application) body = createLesson(
+      o.id, variant + 1, level === "Expert" ? 4 : lessonLevels.indexOf(level), undefined, prefs.context,
+    );
+  }
   const studioId = createHash("sha256")
     .update(JSON.stringify([body, v?.attempts ?? 0, dayIST()]))
     .digest("hex")
     .slice(0, 32);
-  const selected = approved.length
+  const selected = !requested && approved.length
     ? approved[(v?.attempts ?? 0) % approved.length]
     : null;
   const reviewed = selected
@@ -237,15 +271,11 @@ export async function assign(tx: Tx, owner: string, objective: string) {
   const lesson = reviewed
     ? {
         ...reviewed,
-        ...(v
-          ? {
-              scenario: body.scenario,
-              choices: body.choices,
-              correct: body.correct,
-              reason: body.reason,
-              difficulty: body.difficulty,
-            }
-          : {}),
+        scenario: body.scenario,
+        choices: body.choices,
+        correct: body.correct,
+        reason: body.reason,
+        difficulty: body.difficulty,
         objective: body.objective,
       }
     : body;
@@ -271,6 +301,18 @@ export async function assign(tx: Tx, owner: string, objective: string) {
     ...publicLesson,
   };
 }
+export async function lessonHint(tx: Tx, owner: string, id: string) {
+  const [row] = await tx.rows<{ body: string }>(
+    "SELECT body FROM lessons JOIN assignments ON assignments.lesson=lessons.id WHERE id=? AND owner=?",
+    [id, owner],
+  );
+  if (!row) throw new DomainError("Lesson unavailable", 404);
+  const lesson = lessonSchema.parse(JSON.parse(row.body));
+  await tx.run("INSERT INTO activities VALUES(?,?,?) ON CONFLICT DO NOTHING", [
+    owner, dayIST(), "hint/" + id,
+  ]);
+  return { example: lesson.example };
+}
 export async function answer(
   tx: Tx,
   owner: string,
@@ -294,7 +336,10 @@ export async function answer(
     "SELECT * FROM mastery WHERE owner=? AND objective=?",
     [owner, lesson.objective],
   );
-  const score = Math.max(0, Math.min(4, (m?.score ?? 0) + (ok ? 1 : -1)));
+  const [support] = await tx.rows(
+    "SELECT id AS entry FROM attempts WHERE owner=? AND lesson=? UNION ALL SELECT kind AS entry FROM activities WHERE owner=? AND kind=?",
+    [owner, id, owner, "hint/" + id],
+  );
   await tx.run("INSERT INTO attempts VALUES(?,?,?,?,?)", [
     randomUUID(),
     owner,
@@ -302,10 +347,9 @@ export async function answer(
     Number(ok),
     day,
   ]);
-  await tx.run(
-    "INSERT INTO mastery VALUES(?,?,?,?,?) ON CONFLICT(owner,objective) DO UPDATE SET score=excluded.score,attempts=excluded.attempts,review=excluded.review",
-    [owner, lesson.objective, score, (m?.attempts ?? 0) + 1, reviewDay(score)],
-  );
+  await recordEvidence(tx, owner, lesson.objective, {
+    correct: ok, level: lesson.difficulty, assisted: Boolean(support),
+  });
   let earned = 0;
   if (ok) {
     const event = "lesson/" + lesson.objective;

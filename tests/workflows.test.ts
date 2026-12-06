@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { identify } from "../lib/identity";
 import { transaction } from "../lib/db";
-import { dayIST, objectives } from "../lib/curriculum";
 import { seed } from "../lib/lessons";
 import { startAssessment, gradeAssessment } from "../lib/assessment";
 import { groupAction, leagues } from "../lib/social";
@@ -26,21 +25,9 @@ beforeAll(async () => {
     await tx.run("UPDATE profiles SET adult=1,share=1");
   });
 });
-it("limits assessments to completed worlds and grants the mastery reward once", async () => {
-  await expect(
-    transaction((tx) => startAssessment(tx, learner, 1)),
-  ).rejects.toThrow("Complete");
-  await transaction(async (tx) => {
-    for (const o of objectives.filter((o) => o.world === 1))
-      await tx.run("INSERT INTO xp VALUES(?,?,?,?)", [
-        learner,
-        "lesson/" + o.id,
-        40,
-        dayIST(),
-      ]);
-  });
+it("offers assessments before lessons and grants mastery and the world reward once", async () => {
   const a = await transaction((tx) => startAssessment(tx, learner, 1));
-  expect(a.questions).toHaveLength(6);
+  expect(a.questions).toHaveLength(12);
   expect(a.questions[0]).not.toHaveProperty("correct");
   expect((await transaction((tx) => startAssessment(tx, learner, 1))).id).toBe(
     a.id,
@@ -66,7 +53,7 @@ it("limits assessments to completed worlds and grants the mastery reward once", 
     ),
   );
   expect(failed.score).toBe(0);
-  expect(failed.review.length).toBe(6);
+  expect(failed.review.length).toBe(12);
   const second = await transaction((tx) => startAssessment(tx, learner, 1));
   const [r] = await transaction((tx) =>
     tx.rows<{ questions: string }>(
@@ -91,6 +78,9 @@ it("limits assessments to completed worlds and grants the mastery reward once", 
     ]),
   );
   expect(rows).toHaveLength(1);
+  const mastery = await transaction((tx) =>
+    tx.rows<{ score: number }>("SELECT score FROM mastery WHERE owner=?", [learner]));
+  expect(mastery.map((m) => m.score)).toEqual([3, 3, 3, 3, 3, 3]);
 });
 it("limits collaborative tasks to group members, one quiz per week and a balanced hypothetical budget", async () => {
   await transaction((tx) => groupAction(tx, learner, "create", "Campus lab"));

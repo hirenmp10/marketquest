@@ -1,0 +1,198 @@
+import { beforeAll, expect, it, vi } from "vitest";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { transaction } from "../lib/db";
+import { identify } from "../lib/identity";
+import {
+  challengeObjective,
+  recommendObjective,
+  recordEvidence,
+} from "../lib/learning";
+import { answer, assign, createLesson, lessonHint, seed } from "../lib/lessons";
+import { objectives } from "../lib/curriculum";
+import { gradeAssessment, startAssessment } from "../lib/assessment";
+import { gradeDaily, prepareDaily } from "../lib/daily";
+
+beforeAll(async () => {
+  process.env.APP_MODE = "local";
+  process.env.MQ_DATA_DIR = mkdtempSync(join(tmpdir(), "mq-adaptive-"));
+  process.env.AI_PAID_CALLS_ENABLED = "false";
+  process.env.AI_GEMINI_FREE_TIER_ENABLED = "false";
+  await transaction(seed);
+});
+
+const learner = () =>
+  transaction(async (tx) => (await identify(tx, null, undefined, true)).id);
+const objectiveMastery = (owner: string, objective: string) =>
+  transaction(
+    async (tx) =>
+      (
+        await tx.rows<{ score: number; attempts: number; review: string }>(
+          "SELECT score,attempts,review FROM mastery WHERE owner=? AND objective=?",
+          [owner, objective],
+        )
+      )[0],
+  );
+
+it("validates all generated Academy levels and checks a weighted fictional portfolio calculation", () => {
+  for (const topic of objectives)
+    for (const variant of [0, 1, 2, 3, 14, 110]) {
+      for (const score of [0, 1, 2, 4]) {
+        const material = createLesson(topic.id, variant, score);
+        expect(new Set(material.choices).size).toBe(3);
+        expect(material.choices[material.correct]).toBeDefined();
+      }
+    }
+  const exercise = createLesson("5-5", 0, 4);
+  expect(exercise.difficulty).toBe("Expert");
+  expect(exercise.choices[exercise.correct]).toBe("3620");
+  expect(
+    createLesson("5-5", 1, 4, undefined, "Household and business").application,
+  ).toContain("small business");
+});
+
+it("keeps placement optional and records evidence per topic without creating lesson awards", async () => {
+  const owner = await learner();
+  expect(recommendObjective([], []).id).toBe("1-1");
+  const exam = await transaction((tx) => startAssessment(tx, owner, 0));
+  expect(exam.questions).toHaveLength(7);
+  const [saved] = await transaction((tx) =>
+    tx.rows<{ questions: string }>(
+      "SELECT questions FROM assessments WHERE id=?",
+      [exam.id],
+    ),
+  );
+  const right = JSON.parse(saved.questions) as {
+    correct: number;
+    objective: string;
+  }[];
+  const result = await transaction((tx) =>
+    gradeAssessment(
+      tx,
+      owner,
+      exam.id,
+      right.map((q) =>
+        q.objective === "7-1" ? q.correct : (q.correct + 1) % 3,
+      ),
+    ),
+  );
+  expect(result.score).toBe(1);
+  expect(result.rewards).toBe(0);
+  expect(await objectiveMastery(owner, "7-1")).toMatchObject({ score: 1 });
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({ score: 0 });
+  const mastery = await transaction((tx) =>
+    tx.rows<Parameters<typeof recommendObjective>[0][number]>(
+      "SELECT objective,score,attempts,review FROM mastery WHERE owner=?",
+      [owner],
+    ),
+  );
+  expect(recommendObjective(mastery, []).id).toBe("7-1");
+  expect(challengeObjective(mastery)).toBeNull();
+  expect(
+    await transaction((tx) =>
+      tx.rows("SELECT event FROM xp WHERE owner=?", [owner]),
+    ),
+  ).toEqual([]);
+});
+
+it("keeps demonstrated mastery after mistakes and hints, while using delayed recall", async () => {
+  const owner = await learner();
+  const day = new Date("2026-12-05T10:00:00Z");
+  await transaction((tx) =>
+    recordEvidence(tx, owner, "5-5", {
+      correct: true,
+      level: "Mastery",
+      demonstrated: true,
+      date: day,
+    }),
+  );
+  await transaction((tx) =>
+    recordEvidence(tx, owner, "5-5", {
+      correct: false,
+      level: "Expert",
+      date: day,
+    }),
+  );
+  expect(await objectiveMastery(owner, "5-5")).toEqual({
+    score: 3,
+    review: "2026-12-06",
+    attempts: 2,
+  });
+  const lesson = await transaction((tx) =>
+    assign(tx, owner, "5-5", { level: "Expert" }),
+  );
+  const [saved] = await transaction((tx) =>
+    tx.rows<{ body: string }>("SELECT body FROM lessons WHERE id=?", [
+      lesson.id,
+    ]),
+  );
+  await transaction((tx) => lessonHint(tx, owner, lesson.id));
+  await transaction((tx) =>
+    answer(tx, owner, lesson.id, JSON.parse(saved.body).correct),
+  );
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 3,
+    attempts: 3,
+  });
+  await transaction((tx) =>
+    recordEvidence(tx, owner, "5-5", {
+      correct: true,
+      level: "Expert",
+      date: new Date("2027-01-10T12:00:00Z"),
+    }),
+  );
+  expect((await objectiveMastery(owner, "5-5")).score).toBe(4);
+});
+
+it("rebuilds unopened daily plans after mastery changes and preserves opened sessions without AI", async () => {
+  const day = new Date("2026-12-10T13:00:00Z");
+  const [advanced, beginner] = await Promise.all([learner(), learner()]);
+  const transport = vi.fn();
+  vi.stubGlobal("fetch", transport);
+  try {
+    const before = await prepareDaily(advanced, day, false);
+    expect(before.objective).toBe("1-1");
+    await transaction((tx) =>
+      recordEvidence(tx, advanced, "5-5", {
+        correct: true,
+        level: "Expert",
+        demonstrated: true,
+        date: day,
+      }),
+    );
+    const revised = await prepareDaily(advanced, day);
+    const baseline = await prepareDaily(beginner, day);
+    expect(revised.optionalChallenge).toBe("5-5");
+    expect(revised.objective).toBe("5-1");
+    expect(revised.questions.map((q) => q.level)).toContain("Mastery");
+    expect(baseline.optionalChallenge).toBeUndefined();
+    expect(baseline.objective).toBe("1-1");
+    await transaction((tx) =>
+      recordEvidence(tx, advanced, "5-5", {
+        correct: true,
+        level: "Expert",
+        date: day,
+      }),
+    );
+    expect(await prepareDaily(advanced, day)).toEqual(revised);
+    const [saved] = await transaction((tx) =>
+      tx.rows<{ plan: string }>(
+        "SELECT plan FROM daily_sessions WHERE owner=? AND day=?",
+        [advanced, revised.day],
+      ),
+    );
+    const picks = JSON.parse(saved.plan).questions.map(
+      (q: { correct: number }) => q.correct,
+    );
+    const grade = () =>
+      transaction((tx) => gradeDaily(tx, advanced, revised.day, picks));
+    const first = await grade();
+    const achieved = await objectiveMastery(advanced, "5-5");
+    expect(await grade()).toEqual(first);
+    expect(await objectiveMastery(advanced, "5-5")).toEqual(achieved);
+    expect(transport).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

@@ -4,8 +4,9 @@ export const onboardingSteps = 16;
 export const knowledgeLevels = ["Beginner", "Some experience", "Confident"] as const;
 export const learningGoals = ["Manage my allowance", "Understand markets", "Build a savings habit", "Learn business basics"] as const;
 export const learningInterests = ["Personal finance", "Investing", "Trading", "Economics", "Business"] as const;
-export const learningTimes = ["10", "20", "30"] as const;
+export const learningTimes = ["5", "10", "15", "20", "30"] as const;
 export const lessonDifficulties = ["Guided", "Balanced", "Challenge"] as const;
+export const learningContexts = ["School and family", "Teen projects", "First income", "Household and business"] as const;
 
 export const onboardingChoices = z.object({
   level: z.enum(knowledgeLevels),
@@ -13,6 +14,7 @@ export const onboardingChoices = z.object({
   interests: z.array(z.enum(learningInterests)).max(learningInterests.length),
   minutes: z.enum(learningTimes),
   difficulty: z.enum(lessonDifficulties),
+  context: z.enum(learningContexts).optional(),
 }).strict();
 export type OnboardingChoices = z.infer<typeof onboardingChoices>;
 export const onboardingProgress = z.object({

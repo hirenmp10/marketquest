@@ -149,7 +149,7 @@ it("uses missed practice in the next plan and schedules learners who completed t
   expect(result.feedback[1]).toMatch(/You chose .* The answer is /);
   expect(result.practice).toEqual([{ objective: "1-1", correct: false }]);
   const tomorrow = await prepareDaily(learner, new Date("2026-12-09T12:00:00Z"));
-  expect(tomorrow.practiceDifficulty).toBe("Balanced");
+  expect(tomorrow.practiceDifficulty).toBe("Guided");
   expect(tomorrow.revisionReason).toContain("missed recently");
   expect(tomorrow.review).toBe("1-1");
   expect(tomorrow.questions[0].prompt).not.toBe(plan.questions[0].prompt);

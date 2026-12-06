@@ -768,14 +768,97 @@ try {
   assert.equal((await request("group", guardianToken, { action: "create", value: "Fixture" })).status, 403);
   const privateProfile = {
     name: "Explorer", adult: false, share: false, level: "Beginner",
-    goal: "Save", minutes: "10", reminder: "18:00", remind: false,
+    goal: "Save", minutes: "5", context: "School and family", reminder: "18:00", remind: false,
     topics: "", assessment: "skip", avatar: "Compass",
   };
   assert.equal((await request("profile", guardianToken, {
     ...privateProfile, adult: true, share: true,
   })).status, 403);
   assert.equal((await request("profile", guardianToken, privateProfile)).status, 200);
-  assert.equal((await request("daily", guardianToken)).body.result.source, "Offline curriculum studio");
+  const youngerAssessment = await request("assessment", guardianToken, 5);
+  assert.equal(youngerAssessment.status, 200);
+  assert.equal(youngerAssessment.body.result.questions.length, 10);
+  assert.ok(youngerAssessment.body.result.questions.every((q) => !("correct" in q)));
+  const [investmentExam] = await sql`select questions from public.assessments where id=${youngerAssessment.body.result.id}`;
+  const mastered = await request("grade", guardianToken, {
+    id: youngerAssessment.body.result.id,
+    picks: JSON.parse(investmentExam.questions).map((q) => q.correct),
+  });
+  assert.equal(mastered.body.result.score, 10);
+  assert.equal(mastered.body.state.mastery.find((item) => item.objective === "5-5").score, 3);
+  assert.equal(mastered.body.state.wallet.available, guardianState.wallet.available);
+  assert.deepEqual(mastered.body.state.completed, []);
+  const higher = await request("lesson", guardianToken, { objective: "5-5", level: "Expert" });
+  assert.equal(higher.body.result.difficulty, "Expert");
+  assert.match(higher.body.result.scenario, /fictional portfolio/);
+  const [expertAnswer] = await sql`select body from public.lessons where id=${higher.body.result.id}`;
+  const gotExpert = await request("answer", guardianToken, {
+    id: higher.body.result.id, choice: JSON.parse(expertAnswer.body).correct,
+  });
+  assert.equal(gotExpert.body.state.mastery.find((item) => item.objective === "5-5").score, 4);
+  assert.equal((await request("lesson", guardianToken, "5-5")).body.result.difficulty, "Expert");
+  assert.equal((await request("lesson", guardianToken, "3-1")).body.result.difficulty, "Foundation");
+  const privatePlan = (await request("daily", guardianToken)).body.result;
+  assert.equal(privatePlan.source, "Offline curriculum studio");
+  assert.equal(privatePlan.minutes, 5);
+  assert.equal(privatePlan.optionalChallenge, "5-5");
+  assert.ok(privatePlan.questions.some(({ level }) => level === "Expert"));
+  assert.equal((await request("group", guardianToken, { action: "create", value: "Fixture" })).status, 403);
+
+  const youngerPhone = await openDevice(devices["Pixel 7"]);
+  await login(youngerPhone, guardianEmail, newPassword);
+  const skip = youngerPhone.getByRole("button", { name: "Skip Introduction" });
+  if (await skip.isVisible()) await skip.click();
+  await youngerPhone.getByRole("button", { name: /Give me a harder challenge/ }).click();
+  const expertDialog = youngerPhone.getByRole("dialog", { name: "Risk and return" });
+  await expertDialog.getByLabel("Lesson difficulty").waitFor();
+  assert.equal(await expertDialog.getByLabel("Lesson difficulty").inputValue(), "Expert");
+  assert.equal(await youngerPhone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await capture(youngerPhone, "adaptive-01-guardian-android-expert");
+  await expertDialog.getByRole("button", { name: "Explain this more simply" }).focus();
+  await youngerPhone.keyboard.press("Enter");
+  await expertDialog.getByLabel("Lesson difficulty").locator("option:checked").filter({ hasText: "Foundation" }).waitFor({ state: "attached" });
+  await expertDialog.getByRole("button", { name: "Show a hint" }).click();
+  await expertDialog.getByRole("status").waitFor();
+  await capture(youngerPhone, "adaptive-02-guardian-android-simpler");
+
+  const adultEmail = "adult-beginner-" + randomUUID() + "@example.test";
+  const adultEnrollment = await authCall("/admin/users", {
+    email: adultEmail,
+    password,
+    email_confirm: true,
+    app_metadata: { marketquest_adult_verified_at: now },
+  }, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  assert.ok(adultEnrollment.ok);
+  const adult = await openDevice();
+  await login(adult, adultEmail, password);
+  await adult.getByRole("button", { name: "Skip Introduction" }).click();
+  const adultSession = await session(adult);
+  const beginner = await request("state", adultSession.access_token);
+  assert.equal(beginner.body.state.next, "1-1");
+  assert.equal(beginner.body.state.challenge, null);
+  const adultPlan = (await request("daily", adultSession.access_token)).body.result;
+  assert.equal(adultPlan.objective, "1-1");
+  assert.ok(adultPlan.questions.some(({ level }) => level === "Foundation"));
+  assert.ok(adultPlan.questions.every(({ level }) => !level || level === "Foundation"));
+  await adult.getByRole("button", { name: "Start learning", exact: true }).click();
+  const foundationDialog = adult.getByRole("dialog", { name: "Needs and wants" });
+  await foundationDialog.getByLabel("Lesson difficulty").waitFor();
+  assert.equal(await foundationDialog.getByLabel("Lesson difficulty").inputValue(), "Foundation");
+  await capture(adult, "adaptive-03-adult-desktop-foundation");
+  await foundationDialog.getByRole("button", { name: "Close dialog" }).click();
+  await adult.getByRole("button", { name: "Take the placement check" }).click();
+  const placement = adult.getByRole("dialog", { name: "Knowledge placement" });
+  await placement.getByText("Question 1 of 7", { exact: true }).waitFor();
+  await capture(adult, "adaptive-04-placement-desktop");
+  assert.equal(await placement.getByRole("button", { name: "Next question" }).isDisabled(), true);
+  await placement.getByRole("radio").first().check();
+  await placement.getByRole("button", { name: "Next question" }).click();
+  await placement.getByText("Question 2 of 7", { exact: true }).waitFor();
+  await placement.getByRole("button", { name: "Back", exact: true }).click();
+  await placement.getByText("Question 1 of 7", { exact: true }).waitFor();
+  assert.equal(await placement.getByRole("radio").first().isChecked(), true);
+  passed.push("synthetic age-10 guardian account demonstrates investing mastery, accesses expert content on a second device, stays foundational in banking and remains private; verified adult beginner starts at foundations");
   await sql`update auth.users set raw_app_meta_data=raw_app_meta_data ||
     ${sql.json({ marketquest_guardian_consent: { ...guardianConsent, revokedAt: now } })}
     where id=${guardianId}`;

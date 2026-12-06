@@ -97,9 +97,19 @@ export default function DailySession() {
       >
         Explore {session.company}
       </button>
+      {session.optionalChallenge && (
+        <button className="secondary" onClick={() => {
+          sessionStorage.setItem("mq-open-objective", session.optionalChallenge!);
+          sessionStorage.setItem("mq-open-level", "Expert");
+          go("learn");
+        }}>
+          Optional expert challenge · {objectives.find((item) => item.id === session.optionalChallenge)?.title}
+        </button>
+      )}
       {session.questions.map((q, i) => (
-        <fieldset key={q.prompt} disabled={Boolean(session.result) || busy}>
+        <fieldset key={i} disabled={Boolean(session.result) || busy}>
           <legend>{q.prompt}</legend>
+          {q.level && <small>{q.level}</small>}
           {q.choices.map((c, j) => (
             <label className="check" key={j}>
               <input

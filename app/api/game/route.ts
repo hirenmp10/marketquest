@@ -1,4 +1,4 @@
-import { onboardingCommand, readOnboarding } from "@/lib/onboarding";
+import { learningContexts, learningTimes, lessonDifficulties, onboardingCommand, readOnboarding } from "@/lib/onboarding";
 import { independentGameResults } from "@/lib/game-operations";
 import { prepareDaily, gradeDaily } from "@/lib/daily";
 import { observations } from "@/lib/observations";
@@ -12,7 +12,8 @@ import { createClient } from "@supabase/supabase-js";
 import { transaction, DomainError, mode, type Tx } from "@/lib/db";
 import { previewKeyMatches, PreviewKeyRequired } from "@/lib/preview";
 import { hostedAccount, identify, ProductionAdmissionRequired, rate } from "@/lib/identity";
-import { assign, answer, seed } from "@/lib/lessons";
+import { assign, answer, lessonHint, seed } from "@/lib/lessons";
+import { lessonLevels } from "@/lib/learning";
 import { orderInput, place, cancel } from "@/lib/trading";
 import { companies } from "@/lib/market";
 import { snapshot } from "@/lib/state";
@@ -39,7 +40,9 @@ const profile = z.object({
   share: z.boolean(),
   level: z.enum(["Beginner", "Some experience", "Confident"]),
   goal: short,
-  minutes: z.enum(["10", "20", "30"]),
+  minutes: z.enum(learningTimes),
+  context: z.enum(learningContexts).optional(),
+  difficulty: z.enum(lessonDifficulties).optional(),
   reminder: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   remind: z.boolean(),
   emailRemind: z.boolean().default(false),
@@ -156,19 +159,29 @@ async function action(tx: Tx, id: string, op: string, data: unknown, privateLear
       );
       return null;
     }
-    case "lesson":
-      return assign(tx, id, short.parse(data));
+    case "lesson": {
+      if (typeof data === "string") return assign(tx, id, short.parse(data));
+      const options = z.object({
+        objective: short,
+        level: z.enum(lessonLevels).optional(),
+        fresh: z.boolean().optional(),
+        previous: short.optional(),
+      }).parse(data);
+      return assign(tx, id, options.objective, options);
+    }
+    case "lessonHint":
+      return lessonHint(tx, id, short.parse(data));
     case "assessment":
       return startAssessment(
         tx,
         id,
-        z.number().int().min(1).max(12).parse(data),
+        z.number().int().min(0).max(12).parse(data),
       );
     case "grade": {
       const p = z
         .object({
           id: z.uuid(),
-          picks: z.array(z.number().int().min(0).max(2)).min(1).max(8),
+          picks: z.array(z.number().int().min(0).max(2)).min(1).max(12),
         })
         .parse(data);
       return gradeAssessment(tx, id, p.id, p.picks);
@@ -457,7 +470,7 @@ export async function POST(req: NextRequest) {
       );
     }
     if (op === "lesson") {
-      const preparation = await prepareDraft(id, String(data));
+      const preparation = typeof data === "string" ? await prepareDraft(id, data) : "";
       result = { ...(result as object), preparation };
     }
     const state =

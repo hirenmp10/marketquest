@@ -3,9 +3,11 @@ import { z } from "zod";
 import { aiConfiguration, boundedCall, configuredProvider, generationPending } from "./ai";
 import { DomainError, transaction, type Tx } from "./db";
 import { objectives, dayIST, streakOf } from "./curriculum";
-import { createLesson, type Mastery } from "./lessons";
+import { createLesson } from "./lessons";
+import { challengeObjective, lessonLevels, levelForScore, recommendObjective, recordEvidence, type LessonLevel, type Mastery } from "./learning";
 import { companies } from "./market";
 import { marketEvent } from "./providers";
+import { learningContexts } from "./onboarding";
 
 const text = z.string().trim().min(8).max(500);
 const coachSchema = z
@@ -22,12 +24,14 @@ const coachSchema = z
 type Coach = z.infer<typeof coachSchema>;
 type Question = {
   objective?: string;
+  level?: LessonLevel;
   prompt: string;
   choices: string[];
   correct: number;
   reason: string;
 };
 type Plan = {
+  learningKey?: string;
   day: string;
   weekly: boolean;
   weeklySummary?: string;
@@ -38,6 +42,7 @@ type Plan = {
   level: string;
   objective: string;
   review: string;
+  optionalChallenge?: string;
   company: string;
   source: string;
   lesson: string;
@@ -61,6 +66,7 @@ type Prefs = {
   goal?: string;
   level?: string;
   difficulty?: string;
+  context?: string;
 };
 export function learningDay(zone = "Asia/Kolkata", date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -120,18 +126,25 @@ function exercise(
   };
 }
 const objective = (id: string) => objectives.find((o) => o.id === id)!;
+const readMastery = (tx: Tx, owner: string) => tx.rows<Mastery>(
+  "SELECT objective,score,attempts,review FROM mastery WHERE owner=? ORDER BY review,score,objective",
+  [owner],
+);
+function learningKey(mastery: Mastery[], prefs: Prefs) {
+  return createHash("sha256").update(JSON.stringify([
+    mastery, prefs.minutes, prefs.topics, prefs.goal, prefs.difficulty, prefs.level, prefs.context,
+  ])).digest("hex");
+}
 async function generate(
   tx: Tx,
   owner: string,
   day: string,
   prefs: Prefs,
+  mastery: Mastery[],
 ): Promise<Plan> {
-  const [learned, mastery, last, activity] = await Promise.all([
+  const [learned, last, activity] = await Promise.all([
     tx.rows<{ event: string }>(
       "SELECT event FROM xp WHERE owner=? AND event LIKE 'lesson/%'", [owner],
-    ),
-    tx.rows<Mastery>(
-      "SELECT objective,score,attempts,review FROM mastery WHERE owner=? ORDER BY review,score,objective", [owner],
     ),
     tx.rows<{ plan: string; result: string | null }>(
       "SELECT plan,result FROM daily_sessions WHERE owner=? AND day<? ORDER BY day DESC LIMIT 3", [owner, day],
@@ -141,7 +154,8 @@ async function generate(
     ),
   ]);
   const completed = new Set(learned.map((r) => r.event.slice(7)));
-  const next = objectives.find((o) => !completed.has(o.id)) || objectives.at(-1)!;
+  const next = recommendObjective(mastery, [...completed]);
+  const skills = new Map(mastery.map((item) => [item.objective, item.score]));
   const recent = last.map((r) => (JSON.parse(r.plan) as Plan).review);
   const recentPractice = new Map<string, boolean>();
   for (const session of last) {
@@ -152,11 +166,12 @@ async function generate(
       if (!recentPractice.has(id)) recentPractice.set(id, correct);
   }
   const weakest = mastery.find((item) => item.score <= 1 && item.review <= day);
-  const missed = objectives.find((item) => (item.id === next.id || completed.has(item.id)) && recentPractice.get(item.id) === false);
+  const missed = objectives.find((item) => recentPractice.get(item.id) === false);
   const activeDays = streakOf(activity.map((r) => r.created), day);
-  const practiceDifficulty = weakest || prefs.difficulty === "Guided"
+  const optionalChallenge = challengeObjective(mastery);
+  const practiceDifficulty = weakest || missed || !mastery.length
     ? "Guided"
-    : (prefs.difficulty === "Challenge" || prefs.level === "Confident") && !missed
+    : optionalChallenge
       ? "Challenge"
       : "Balanced";
   const seed = createHash("sha256")
@@ -167,6 +182,7 @@ async function generate(
         prefs.goal,
         prefs.topics,
         prefs.level,
+        prefs.context,
         completed.size,
       ]),
     )
@@ -185,7 +201,7 @@ async function generate(
   const due = mastery.find((item) => item.review <= day);
   const review =
     missed?.id ??
-    mastery.sort((a, b) => priority(b) - priority(a))[0]?.objective ??
+    [...mastery].sort((a, b) => priority(b) - priority(a))[0]?.objective ??
     next.id;
   const weekly = new Date(day + "T12:00:00Z").getUTCDay() === 0;
   const recentCompanies = new Set(
@@ -207,23 +223,38 @@ async function generate(
     exercise(exerciseKind, 2 + (seed % 11), 50 + (seed % 950), seed),
   ];
   const minutes = Number(prefs.minutes || 20);
-  const count = weekly ? 4 : minutes >= 30 ? 3 : minutes >= 20 && activeDays > 0 ? 2 : 1;
-  const choices = [...new Set([review, next.id, ...completed])];
+  const count = weekly || minutes >= 30 ? 4 : minutes >= 20 && activeDays > 0 ? 3 : 2;
+  const choices = [...new Set([review, next.id, ...mastery.map((m) => m.objective), ...completed])];
   for (let i = 0; i < Math.min(choices.length, count); i++) {
+    const id = choices[i];
+    const score = skills.get(id) ?? 0;
+    const guided = recentPractice.get(id) === false || prefs.difficulty === "Guided";
+    const level = levelForScore(guided ? Math.max(0, score - 1) : score);
     const base = createLesson(
-      choices[i],
+      id,
       (seed % 1000) + i,
-      practiceDifficulty === "Challenge" ? 2 : practiceDifficulty === "Balanced" ? 1 : 0,
+      level === "Expert" ? 4 : lessonLevels.indexOf(level),
+      undefined,
+      prefs.context,
     );
     questions.push({
-      objective: choices[i],
+      objective: id,
+      level,
       prompt: base.scenario,
       choices: base.choices,
       correct: base.correct,
       reason: base.reason,
     });
   }
+  const context = learningContexts.findIndex((item) => item === prefs.context);
+  const caseStudy = [
+    "Imagine a class project must keep enough cash for supplies. Explain why a share price that moves sharply is a poor way to store that budget.",
+    "Imagine a school enterprise buys materials from this business. Explain how higher input costs could affect both businesses.",
+    "Imagine a fictional first-pay budget includes a short-term goal. Compare keeping a reserve with exposing that money to swings in a single company.",
+    "Compare this fictional business with one in a different sector. Name one risk diversification could reduce and one risk that would remain.",
+  ][context < 0 ? seed % learningContexts.length : context];
   return {
+    learningKey: learningKey(mastery, prefs),
     day,
     weekly,
     ...(weekly
@@ -248,14 +279,15 @@ async function generate(
     level: prefs.level || "Beginner",
     objective: next.id,
     review,
+    ...(optionalChallenge ? { optionalChallenge } : {}),
     company: company.symbol,
     economicActivity: marketEvent(
       Date.parse(day + "T12:00:00Z") / 60000 + (seed % 1440),
     )[1],
     source: "Offline curriculum studio",
-    lesson: next.reference,
+    lesson: createLesson(next.id, seed % 1000, skills.get(next.id) ?? 0, undefined, prefs.context).explanation,
     revision: objective(review).reference,
-    challenge: `Study ${company.name} in the simulated exchange. ${["Compare its price range with another company in the same sector or a different sector.", "Explain how rising input costs could change its fictional earnings.", "Compare the highest and lowest prices on its recent chart. What can the range tell you?"][seed % 3]}`,
+    challenge: `Study ${company.name} in the simulated exchange. ${caseStudy} You can finish this fictional activity without placing an order.`,
     questions,
   };
 }
@@ -271,8 +303,19 @@ export async function ensureDaily(
       [owner, day],
     );
   const [existing] = await get();
-  if (existing) return { ...existing, prepared: false };
-  const plan = await generate(tx, owner, day, prefs);
+  if (existing?.opened || existing?.result) return { ...existing, prepared: false };
+  const saved = existing ? JSON.parse(existing.plan) as Plan : null;
+  if (saved && !saved.learningKey) return { ...existing, prepared: false };
+  const mastery = await readMastery(tx, owner);
+  if (saved?.learningKey === learningKey(mastery, prefs)) return { ...existing, prepared: false };
+  const plan = await generate(tx, owner, day, prefs, mastery);
+  if (existing) {
+    await tx.run(
+      "UPDATE daily_sessions SET plan=? WHERE owner=? AND day=? AND opened=0 AND result IS NULL",
+      [JSON.stringify(plan), owner, day],
+    );
+    return { ...(await get())[0], prepared: false };
+  }
   await tx.run(
     "INSERT INTO daily_sessions(owner,day,plan) VALUES(?,?,?) ON CONFLICT DO NOTHING",
     [owner, day, JSON.stringify(plan)],
@@ -340,7 +383,7 @@ export async function prepareDaily(
         reference: objective(plan.objective),
         revision: objective(plan.review),
         company: plan.company,
-        minutes: [10, 20, 30].includes(plan.minutes) ? plan.minutes : 20,
+        minutes: [5, 10, 15, 20, 30].includes(plan.minutes) ? plan.minutes : 20,
         level: ["Beginner", "Some experience", "Confident"].includes(plan.level) ? plan.level : "Beginner",
         difficulty: plan.practiceDifficulty,
         weekly: plan.weekly,
@@ -382,11 +425,13 @@ export async function prepareDaily(
       [owner, day],
     );
     const p: Plan = JSON.parse(saved.plan);
+    delete p.learningKey;
     return {
       ...p,
-      questions: p.questions.map(({ prompt, choices }) => ({
+      questions: p.questions.map(({ prompt, choices, level }) => ({
         prompt,
         choices,
+        level,
       })),
       result: saved.result ? (JSON.parse(saved.result) as Result) : null,
     };
@@ -408,6 +453,12 @@ export async function gradeDaily(
   const plan: Plan = JSON.parse(row.plan);
   if (picks.length !== plan.questions.length)
     throw new DomainError("Answer each question");
+  for (const [index, q] of plan.questions.entries()) {
+    if (q.objective) await recordEvidence(tx, owner, q.objective, {
+      correct: picks[index] === q.correct,
+      level: q.level ?? "Foundation",
+    });
+  }
   const score = plan.questions.filter((q, i) => q.correct === picks[i]).length;
   const result = {
     score,

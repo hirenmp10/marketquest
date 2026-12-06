@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  knowledgeLevels, learningGoals, learningInterests, learningTimes,
+  knowledgeLevels, learningContexts, learningGoals, learningInterests, learningTimes,
   lessonDifficulties, onboardingChoices, readOnboarding, type OnboardingChoices,
 } from "@/lib/onboarding";
 import { money } from "@/lib/market";
@@ -13,7 +13,7 @@ const tour: { title: string; view: View; text: string; action?: string; anchor?:
   { title: "Welcome to MarketQuest", view: "home", text: "Learn personal finance, investing and business. Practise trading, complete daily challenges, earn XP and unlock new worlds. Everything in the virtual market is fictional and uses no real money." },
   { title: "Make it yours", view: "home", text: "Choose what to learn and how much time you want to spend. You can change your preferences later." },
   { title: "Dashboard", anchor: "progress", view: "home", text: "See your learning progress, streak, XP and virtual portfolio." },
-  { title: "Academy", anchor: "worlds", view: "learn", text: "Work through 12 learning worlds, unlock topics and use mastery assessments to revisit what needs practice." },
+  { title: "Academy", anchor: "worlds", view: "learn", text: "Explore 12 learning worlds. Try an optional placement check or start with a foundational lesson." },
   { title: "Market simulator", anchor: "market-chart", view: "market", text: "Compare fictional companies and practise buying or selling using your virtual wallet." },
   { title: "Portfolio", anchor: "wallet", view: "portfolio", text: "Compare your holdings, gains and losses, and see the cash available for your next decision." },
   { title: "Finance lab", anchor: "calculators", view: "lab", text: "Use calculators to explore savings, compound interest and other money decisions." },
@@ -55,7 +55,8 @@ function TourStep({ progress, view, preferences, cash, go, cmd, busy, notify }: 
       level: knowledgeLevels[0],
       goal: learningGoals[0],
       interests: [],
-      minutes: learningTimes[1],
+      minutes: "20" as const,
+      context: learningContexts[0],
       difficulty: lessonDifficulties[1],
     };
     const fromProfile = onboardingChoices.safeParse({
@@ -171,7 +172,8 @@ function TourStep({ progress, view, preferences, cash, go, cmd, busy, notify }: 
           <label>Learning goal<select value={choices.goal} onChange={(e) => setChoices({ ...choices, goal: e.target.value as OnboardingChoices["goal"] })}>{learningGoals.map((x) => <option key={x}>{x}</option>)}</select></label>
           <fieldset className="tour-interests"><legend>Interests</legend>{learningInterests.map((x) => <label key={x}><input type="checkbox" checked={choices.interests.includes(x)} onChange={(e) => setChoices({ ...choices, interests: e.target.checked ? [...choices.interests, x] : choices.interests.filter((item) => item !== x) })} /> {x}</label>)}</fieldset>
           <label>Daily learning time<select value={choices.minutes} onChange={(e) => setChoices({ ...choices, minutes: e.target.value as OnboardingChoices["minutes"] })}>{learningTimes.map((x) => <option key={x} value={x}>{x} minutes</option>)}</select></label>
-          <label>Starting lesson difficulty<select value={choices.difficulty} onChange={(e) => setChoices({ ...choices, difficulty: e.target.value as OnboardingChoices["difficulty"] })}>{lessonDifficulties.map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label>Practice preference<select value={choices.difficulty} onChange={(e) => setChoices({ ...choices, difficulty: e.target.value as OnboardingChoices["difficulty"] })}>{lessonDifficulties.map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label>Example settings<select value={choices.context} onChange={(e) => setChoices({ ...choices, context: e.target.value as OnboardingChoices["context"] })}>{learningContexts.map((x) => <option key={x}>{x}</option>)}</select></label>
         </div>
       )}
       {step.action && <button type="button" className="secondary" onClick={() => go(step.view)}>{step.action}</button>}

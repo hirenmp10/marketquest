@@ -13,9 +13,10 @@ const guide = [
     ["Install on Android or iPhone", "On Android, open MarketQuest in Chrome and choose Install app. If Chrome shows Add to Home screen first, choose Install when offered. Open the new app icon. If you still see browser controls, check whether you opened the old APK launcher or a browser shortcut. On iPhone, open MarketQuest in Safari, tap Share, then Add to Home Screen. Turn on Open as Web App if it appears, then tap Add. Sign in with the same account to see your saved progress. Account activity requires a connection."],
   ] },
   { title: "Learning and practice", entries: [
-    ["Dashboard and Academy", "See XP, completed lessons, streak and available virtual cash on the dashboard. Academy has 12 learning worlds. Complete the previous topic to unlock the next one and use mastery assessments to revisit skills."],
+    ["Dashboard and Academy", "See XP, completed lessons, streak and available virtual cash on the dashboard. Explore any of the 12 worlds. The optional placement check recommends a starting point. Two correct answers on a topic in its world assessment can mark that skill mastered without working through earlier lessons."],
+    ["Difficulty, hints and revision", "Difficulty adapts separately for each skill. Change it on any lesson, open a simpler explanation, request another example or get a hint. Mistakes and missed days do not take away mastery. Return to familiar concepts at any time or try an expert challenge when you feel ready."],
     ["Quests and AI mentor", "Quests adjusts practice to your study time and revisits recently missed or due topics. The mentor can explain mistakes or quiz you. Reference-guided answers stay available when cloud AI is unavailable."],
-    ["Learning preferences", "Set your goals, daily study time and interests in Profile & settings. Restart the tour from this guide any time."],
+    ["Learning preferences", "Choose your goals, 5–30 minutes of study time and the kind of examples you relate to in Profile & settings. Example settings do not limit what you can learn. Restart the tour from this guide any time."],
   ] },
   { title: "Virtual money", entries: [
     ["Market simulator and Portfolio", "New learners begin with ₹1,00,000 in fictional funds. Explore companies, inspect charts and choose your own virtual buy or sell orders. Portfolio shows available cash, positions, gains and losses. Open the fictional event and the price-drop example to see how a position could change. No trades use real money."],

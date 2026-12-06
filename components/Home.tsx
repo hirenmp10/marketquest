@@ -9,7 +9,6 @@ import {
   Flame,
   Flag,
   Layers3,
-  LockKeyhole,
   Map,
   Mountain,
   Route,
@@ -32,12 +31,15 @@ export default function Home() {
     xp = s.xp,
     level = levelOf(xp);
   const val = s.equity.at(-1)!;
-  const done = s.completed.filter((x) => x.startsWith(world.id + "-")).length;
+  const achieved = new Set([...s.completed, ...s.mastery.filter((item) => item.score >= 3).map((item) => item.objective)]);
+  const done = [...achieved].filter((x) => x.startsWith(world.id + "-")).length;
+  const challenge = objectives.find((item) => item.id === s.challenge);
   const revision = s.mastery
     .filter((m) => m.review <= s.today)
     .sort((a, b) => a.score - b.score)[0];
-  const start = () => {
-    sessionStorage.setItem("mq-open-objective", next.id);
+  const start = (id = next.id, expert = false) => {
+    sessionStorage.setItem("mq-open-objective", id);
+    if (expert) sessionStorage.setItem("mq-open-level", "Expert");
     go("learn");
   };
   const stats = [
@@ -127,7 +129,7 @@ export default function Home() {
               : world.description +
                 ". Develop this skill through a practical scenario."}
           </p>
-          <button className="primary" onClick={start}>
+          <button className="primary" onClick={() => start()}>
             {done ? "Continue learning" : "Start learning"}
             <ArrowRight size={16} />
           </button>
@@ -197,12 +199,15 @@ export default function Home() {
               .slice(Math.min(world.id - 1, 9), Math.min(world.id - 1, 9) + 3)
               .map((w) => {
                 const open = w.id === world.id,
-                  passed = w.id < world.id;
+                  passed = objectives.filter((item) => item.world === w.id).every((item) => achieved.has(item.id));
                 return (
                   <button
                     key={w.id}
                     className={"pathrow " + (open ? "current" : "")}
-                    onClick={() => go("learn")}
+                    onClick={() => {
+                      sessionStorage.setItem("mq-open-world", String(w.id));
+                      go("learn");
+                    }}
                   >
                     <span className={"pathicon p" + (w.id % 3)}>
                       {w.id % 3 === 1 ? (
@@ -222,7 +227,7 @@ export default function Home() {
                     ) : passed ? (
                       <Check size={15} />
                     ) : (
-                      <LockKeyhole size={15} />
+                      <ChevronRight size={15} />
                     )}
                   </button>
                 );
@@ -293,7 +298,7 @@ export default function Home() {
             <h2>Daily quests</h2>
             <TextLink onClick={() => go("quests")}>View all</TextLink>
           </div>
-          <button className="quickrow" onClick={start}>
+          <button className="quickrow" onClick={() => start()}>
             <Target />
             <span className="grow">
               <b>{next.title}</b>
@@ -342,17 +347,24 @@ export default function Home() {
           {revision && (
             <button
               className="quickrow"
-              onClick={() => {
-                sessionStorage.setItem("mq-open-objective", revision.objective);
-                go("learn");
-              }}
+              onClick={() => start(revision.objective)}
             >
               <BookOpen />
               <span className="grow">
-                <b>Recommended revision</b>
+                <b>Revise my weak topics</b>
                 <small>
                   {objectives.find((o) => o.id === revision.objective)?.title}
                 </small>
+              </span>
+              <ChevronRight size={16} />
+            </button>
+          )}
+          {challenge && (
+            <button className="quickrow" onClick={() => start(challenge.id, true)}>
+              <Target />
+              <span className="grow">
+                <b>Give me a harder challenge</b>
+                <small>{challenge.title}</small>
               </span>
               <ChevronRight size={16} />
             </button>
