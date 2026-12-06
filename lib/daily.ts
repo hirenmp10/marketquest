@@ -219,11 +219,18 @@ async function generate(
     preferred && seed % 3 !== 0
       ? preferred
       : (["margin", "reserve", "budget", "allowance", "emi"] as const)[seed % 5];
-  const questions = [
-    exercise(exerciseKind, 2 + (seed % 11), 50 + (seed % 950), seed),
-  ];
+  const recentExercises = new Set(
+    last.map(({ plan }) => (JSON.parse(plan) as Plan).questions?.[0]?.prompt),
+  );
+  const units = 2 + (seed % 11);
+  let amount = 50 + (seed % 950);
+  let practical = exercise(exerciseKind, units, amount, seed);
+  while (recentExercises.has(practical.prompt)) {
+    practical = exercise(exerciseKind, units, ++amount, seed);
+  }
+  const questions = [practical];
   const minutes = Number(prefs.minutes || 20);
-  const count = weekly || minutes >= 30 ? 4 : minutes >= 20 && activeDays > 0 ? 3 : 2;
+  const count = minutes <= 5 ? 1 : weekly || minutes >= 30 ? 4 : minutes >= 20 && activeDays > 0 ? 3 : 2;
   const choices = [...new Set([review, next.id, ...mastery.map((m) => m.objective), ...completed])];
   for (let i = 0; i < Math.min(choices.length, count); i++) {
     const id = choices[i];

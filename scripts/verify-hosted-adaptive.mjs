@@ -1,0 +1,307 @@
+// Opt in only on an unassigned build pointed at the isolated Supabase project.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import { createClient } from "@supabase/supabase-js";
+import postgres from "postgres";
+
+if (process.env.MQ_VERIFY_ADAPTIVE_HOSTED === "1") await verify();
+
+async function verify() {
+  const ref = "qpfuhlnnlrhvnxakzvld";
+  const auth = "https://" + ref + ".supabase.co";
+  const origin = "https://marketquest-auth-test.vercel.app";
+  const endpoint = "http://127.0.0.1:3148";
+  assert.equal(process.env.VERCEL, "1");
+  assert.equal(process.env.APP_MODE, "hosted");
+  assert.ok(process.env.NEXT_PUBLIC_SUPABASE_URL === auth);
+  assert.ok(process.env.APP_ORIGIN === origin);
+  for (const flag of [
+    "AI_PAID_CALLS_ENABLED",
+    "AI_GEMINI_FREE_TIER_ENABLED",
+    "NEXT_PUBLIC_GOOGLE_ENABLED",
+    "EMAIL_ENABLED",
+  ])
+    assert.equal(process.env[flag], "false", flag);
+
+  const database = new URL(process.env.DATABASE_URL);
+  assert.ok(
+    database.hostname === "db." + ref + ".supabase.co" ||
+      (database.hostname.endsWith(".pooler.supabase.com") &&
+        decodeURIComponent(database.username).endsWith("." + ref)),
+    "The workspace database must be the isolated Supabase project",
+  );
+  const sql = postgres(database.toString(), {
+    ssl: {
+      ca: await readFile(".deploy/supabase-ca.pem", "utf8"),
+      rejectUnauthorized: true,
+    },
+    max: 1,
+    prepare: false,
+    connect_timeout: 10,
+  });
+  const fixtures = [];
+  const server = spawn(
+    process.execPath,
+    [
+      "node_modules/next/dist/bin/next",
+      "start",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      "3148",
+    ],
+    { stdio: "ignore" },
+  );
+
+  async function command(op, token, data, status = 200) {
+    const response = await fetch(endpoint + "/api/game", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin,
+        ...(token ? { authorization: "Bearer " + token } : {}),
+      },
+      body: JSON.stringify({ op, data }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    assert.equal(response.status, status, op + " HTTP status");
+    return response.json();
+  }
+
+  function authClient() {
+    return createClient(auth, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  async function createFixture(guardian) {
+    const id = randomUUID();
+    const email = "adaptive-qa-" + id + "@example.test";
+    const password = randomBytes(32).toString("base64url");
+    const date = new Date().toISOString();
+    const metadata = {
+      provider: "email",
+      providers: ["email"],
+      ...(guardian
+        ? {
+            marketquest_guardian_consent: {
+              notice: "marketquest-india-v1",
+              verifiedAt: date,
+              consentedAt: date,
+            },
+          }
+        : { marketquest_adult_verified_at: date }),
+    };
+    // Reserved test identities exercise the exact guardian policy on the
+    // isolated database. These entries never represent real consent.
+    await sql.begin(async (tx) => {
+      await tx`
+        insert into auth.users
+          (instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,
+           confirmation_token,recovery_token,email_change,email_change_token_new,
+           raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+        values
+          ('00000000-0000-0000-0000-000000000000',${id},'authenticated','authenticated',
+           ${email},extensions.crypt(${password},extensions.gen_salt('bf')),now(),'','','','',
+           ${sql.json(metadata)},'{}'::jsonb,now(),now())
+      `;
+      await tx`
+        insert into auth.identities
+          (provider_id,user_id,identity_data,provider,last_sign_in_at,created_at,updated_at)
+        values
+          (${id},${id},jsonb_build_object('sub',${id}::text,'email',${email}::text,'email_verified',true),
+           'email',now(),now(),now())
+      `;
+    });
+    fixtures.push({ id, email });
+    const signIn = async () => {
+      const { data, error } = await authClient().auth.signInWithPassword({
+        email,
+        password,
+      });
+      assert.ok(!error && data.session?.user.id === id, "Hosted email sign-in");
+      return data.session.access_token;
+    };
+    return { id, token: await signIn(), signIn, metadata };
+  }
+
+  async function grade(owner, world) {
+    const { result: exam } = await command("assessment", owner.token, world);
+    assert.ok(exam.questions.every((q) => !("correct" in q)));
+    const [stored] = await sql`
+      select questions from assessments where owner=${owner.id} and id=${exam.id}
+    `;
+    const picks = JSON.parse(stored.questions).map(({ correct }) => correct);
+    const submitted = await command("grade", owner.token, {
+      id: exam.id,
+      picks,
+    });
+    return { ...submitted, id: exam.id, picks };
+  }
+
+  try {
+    let landing;
+    for (let attempt = 0; attempt < 20 && !landing; attempt++) {
+      const response = await fetch(endpoint, {
+        signal: AbortSignal.timeout(1500),
+      }).catch(() => null);
+      if (response?.ok) landing = await response.text();
+      else await delay(500);
+    }
+    assert.match(landing ?? "", /MarketQuest/);
+    await command("state", null, undefined, 401);
+    const guard = await createFixture(true);
+    const adult = await createFixture(false);
+    const { state: initial } = await command("state", guard.token);
+    const { state: beginner } = await command("state", adult.token);
+    assert.equal(initial.privateLearning, "guardian");
+    assert.equal(beginner.privateLearning, null);
+    assert.equal(beginner.next, "1-1");
+    await command("group", guard.token, { action: "create", value: "QA" }, 403);
+
+    for (const owner of [guard, adult])
+      for (const level of ["Foundation", "Practice", "Mastery", "Expert"]) {
+        const { result } = await command("lesson", owner.token, {
+          objective: "5-5",
+          level,
+        });
+        assert.equal(result.difficulty, level);
+        assert.equal(result.source, "Offline learning studio");
+      }
+
+    const priorProfile = {
+      name: "Adaptive fixture",
+      adult: false,
+      share: false,
+      level: "Beginner",
+      goal: "Build a savings habit",
+      minutes: "5",
+      reminder: "18:00",
+      remind: false,
+      topics: "Investing",
+      assessment: "skip",
+      avatar: "Compass",
+    };
+    await command("profile", guard.token, priorProfile);
+    await sql`insert into xp values (${guard.id},'lesson/1-1',40,${initial.today})`;
+    await sql`insert into mastery values (${guard.id},'1-1',2,2,${initial.today})`;
+    const { state: ready } = await command("state", guard.token);
+    const { state: existing } = await command("order", guard.token, {
+      symbol: ready.market[0].symbol,
+      side: "buy",
+      kind: "market",
+      qty: 2,
+      cap: 100000000,
+      requestId: randomUUID(),
+      tick: ready.tick,
+    });
+    assert.equal(existing.orders[0].status, "filled");
+    assert.equal(existing.wallet.holdings[0].qty, 2);
+
+    for (let i = 0; i < 3; i++) {
+      const placement = await grade(guard, 0);
+      assert.equal(placement.result.score, 7);
+      assert.equal(placement.result.rewards, 0);
+      const replay = await command("grade", guard.token, {
+        id: placement.id,
+        picks: placement.picks,
+      });
+      assert.deepEqual(replay.result, placement.result);
+      assert.equal(replay.state.xp, existing.xp);
+    }
+    const checked = await grade(guard, 5);
+    assert.equal(checked.result.score, 10);
+    assert.equal(
+      checked.state.mastery.find((item) => item.objective === "5-5").score,
+      3,
+    );
+    assert.equal((await grade(guard, 5)).result.rewards, 0);
+    const { result: expert } = await command("lesson", guard.token, {
+      objective: "5-5",
+      level: "Expert",
+    });
+    const [lesson] = await sql`select body from lessons where id=${expert.id}`;
+    await command("answer", guard.token, {
+      id: expert.id,
+      choice: JSON.parse(lesson.body).correct,
+    });
+    const secondToken = await guard.signIn();
+    assert.equal(
+      (await command("lesson", secondToken, "5-5")).result.difficulty,
+      "Expert",
+    );
+    assert.equal(
+      (await command("lesson", secondToken, "3-1")).result.difficulty,
+      "Foundation",
+    );
+    assert.equal(
+      (await command("lesson", adult.token, beginner.next)).result.difficulty,
+      "Foundation",
+    );
+
+    const today = initial.today;
+    const { result: advancedPlan } = await command("daily", secondToken);
+    const { result: beginnerPlan } = await command("daily", adult.token);
+    assert.equal(advancedPlan.source, "Offline curriculum studio");
+    assert.equal(beginnerPlan.source, "Offline curriculum studio");
+    assert.equal(beginnerPlan.objective, "1-1");
+    assert.equal(advancedPlan.optionalChallenge, "5-5");
+    assert.notDeepEqual(advancedPlan.questions, beginnerPlan.questions);
+    assert.deepEqual(
+      (await command("daily", guard.token)).result,
+      advancedPlan,
+    );
+    assert.match(
+      (
+        await command("mentor", secondToken, {
+          question: "How does compound interest work?",
+          style: "With Indian examples",
+        })
+      ).result.source,
+      /^Offline/,
+    );
+    const [metering] =
+      await sql`select count(*)::int as n from ai_usage where owner in (${guard.id},${adult.id})`;
+    assert.equal(metering.n, 0);
+
+    const { state: final } = await command("state", secondToken);
+    assert.deepEqual(final.wallet, existing.wallet);
+    assert.deepEqual(final.orders, existing.orders);
+    assert.deepEqual(final.profile.preferences, existing.profile.preferences);
+    assert.ok(final.completed.includes("1-1"));
+    assert.deepEqual(
+      final.mastery.find((item) => item.objective === "1-1"),
+      existing.mastery.find((item) => item.objective === "1-1"),
+    );
+    const [storedGuard] = await sql`
+      select raw_app_meta_data->'marketquest_guardian_consent' as consent from auth.users where id=${guard.id}
+    `;
+    assert.deepEqual(
+      storedGuard.consent,
+      guard.metadata.marketquest_guardian_consent,
+    );
+    assert.equal(advancedPlan.day, today);
+    assert.equal(final.privateLearning, "guardian");
+    console.log(
+      "Hosted V1.1 verification passed: both eligibility paths access all levels, perfect placement retakes award zero XP, world XP is once-only, cross-device mastery is retained, and wallet, orders, preferences and guardian consent stay intact. Daily plans and mentor used no AI.",
+    );
+  } finally {
+    server.kill();
+    try {
+      for (const { id, email } of fixtures) {
+        await sql.begin(async (tx) => {
+          await tx`delete from rate_limits where key=${"cmd/" + id}`;
+          await tx`delete from auth.users where id=${id} and email=${email}`;
+        });
+        const [row] =
+          await sql`select exists(select 1 from public.wallets where owner=${id}) as remaining`;
+        assert.equal(row.remaining, false, "Temporary hosted fixture removed");
+      }
+    } finally {
+      await sql.end();
+    }
+  }
+}

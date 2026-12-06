@@ -196,3 +196,118 @@ it("rebuilds unopened daily plans after mastery changes and preserves opened ses
     vi.unstubAllGlobals();
   }
 });
+
+it("awards no XP for perfect placement retakes or concurrent submissions", async () => {
+  const owner = await learner();
+  await transaction((tx) =>
+    tx.run("INSERT INTO xp VALUES(?,?,?,?)", [
+      owner,
+      "lesson/1-1",
+      40,
+      "2026-12-04",
+    ]),
+  );
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const exam = await transaction((tx) => startAssessment(tx, owner, 0));
+    const [stored] = await transaction((tx) =>
+      tx.rows<{ questions: string }>(
+        "SELECT questions FROM assessments WHERE id=?",
+        [exam.id],
+      ),
+    );
+    const picks = JSON.parse(stored.questions).map(
+      ({ correct }: { correct: number }) => correct,
+    );
+    const grade = () =>
+      transaction((tx) => gradeAssessment(tx, owner, exam.id, picks));
+    const grades = await Promise.all([grade(), grade(), grade()]);
+    expect(
+      grades.every((grade) => grade.score === 7 && grade.rewards === 0),
+    ).toBe(true);
+  }
+  expect(
+    await transaction((tx) =>
+      tx.rows("SELECT event,amount FROM xp WHERE owner=?", [owner]),
+    ),
+  ).toEqual([{ event: "lesson/1-1", amount: 40 }]);
+  expect(await objectiveMastery(owner, "1-3")).toMatchObject({
+    score: 2,
+    attempts: 3,
+  });
+});
+
+it("advances mastery over several weeks and schedules earned review intervals", async () => {
+  const owner = await learner();
+  const evidence = (
+    day: string,
+    level: Parameters<typeof recordEvidence>[3]["level"],
+    correct = true,
+    assisted = false,
+  ) =>
+    transaction((tx) =>
+      recordEvidence(tx, owner, "5-5", {
+        correct,
+        level,
+        assisted,
+        date: new Date(day + "T12:00:00Z"),
+      }),
+    );
+  await evidence("2026-12-01", "Foundation");
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 1,
+    review: "2026-12-03",
+  });
+  await evidence("2026-12-03", "Practice");
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 2,
+    review: "2026-12-07",
+  });
+  await evidence("2026-12-07", "Mastery");
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 3,
+    review: "2026-12-15",
+  });
+  await evidence("2026-12-15", "Expert");
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 4,
+    review: "2026-12-31",
+  });
+  await evidence("2026-12-20", "Expert", false);
+  await evidence("2026-12-20", "Expert", true, true);
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 4,
+    review: "2026-12-21",
+  });
+  const due = await prepareDaily(owner, new Date("2026-12-21T12:00:00Z"));
+  expect(due.review).toBe("5-5");
+  expect(due.revisionReason).toContain("spaced review");
+  await evidence("2027-01-06", "Expert");
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 4,
+    review: "2027-01-22",
+  });
+});
+
+it("varies offline practical exercises and fictional companies across four weeks", async () => {
+  const owner = await learner();
+  const recent: { prompt: string; company: string }[] = [];
+  let assessments = 0;
+  for (let i = 0; i < 28; i++) {
+    const plan = await prepareDaily(
+      owner,
+      new Date(Date.UTC(2026, 11, 1 + i, 12)),
+    );
+    const prompt = plan.questions[0].prompt;
+    expect(
+      recent.some(
+        (prior) => prior.prompt === prompt || prior.company === plan.company,
+      ),
+    ).toBe(false);
+    expect(plan.questions[0].choices).toHaveLength(3);
+    expect(plan.source).toBe("Offline curriculum studio");
+    if (plan.weekly) assessments++;
+    recent.push({ prompt, company: plan.company });
+    if (recent.length > 3) recent.shift();
+  }
+  expect(assessments).toBe(4);
+});

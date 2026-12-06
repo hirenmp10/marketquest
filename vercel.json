@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "npm ci",
-  "buildCommand": "node scripts/prepare-vercel.mjs && npm run build && node scripts/verify-hosted-release.mjs && node scripts/verify-gemini-pilot.mjs",
+  "buildCommand": "node scripts/prepare-vercel.mjs && npm run build && node scripts/verify-hosted-release.mjs && node scripts/verify-gemini-pilot.mjs && node scripts/verify-hosted-adaptive.mjs",
   "regions": [
     "hnd1"
   ],

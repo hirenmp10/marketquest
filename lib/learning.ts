@@ -88,8 +88,11 @@ export async function recordEvidence(
       )
     : previous;
   const next = reviewDay(evidence.correct ? score : 0, date);
-  const review =
-    !evidence.correct && prior && prior.review < next ? prior.review : next;
+  const strength = evidence.demonstrated ? Math.max(3, cap) : cap;
+  const keepReview = prior && (
+    evidence.correct ? strength < previous : prior.review < next
+  );
+  const review = keepReview ? prior.review : next;
   await tx.run(
     "INSERT INTO mastery VALUES(?,?,?,?,?) ON CONFLICT(owner,objective) DO UPDATE SET score=excluded.score,attempts=excluded.attempts,review=excluded.review",
     [owner, objective, score, (prior?.attempts ?? 0) + 1, review],

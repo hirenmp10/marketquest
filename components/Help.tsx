@@ -14,7 +14,8 @@ const guide = [
   ] },
   { title: "Learning and practice", entries: [
     ["Dashboard and Academy", "See XP, completed lessons, streak and available virtual cash on the dashboard. Explore any of the 12 worlds. The optional placement check recommends a starting point. Two correct answers on a topic in its world assessment can mark that skill mastered without working through earlier lessons."],
-    ["Difficulty, hints and revision", "Difficulty adapts separately for each skill. Change it on any lesson, open a simpler explanation, request another example or get a hint. Mistakes and missed days do not take away mastery. Return to familiar concepts at any time or try an expert challenge when you feel ready."],
+    ["Placement and mastery", "In Academy, choose Take the placement check to get a recommendation. You can also choose Start from the basics or open any topic directly. Placement checks award no XP. A world mastery assessment can earn its badge and XP once."],
+    ["Difficulty, hints and revision", "Every eligible learner can choose Foundation, Practice, Mastery or Expert in any lesson. Your recommended level is based on your answers in that topic. In a lesson, use Explain this more simply, Show another example or Show a hint if you need help. Mistakes and missed days leave earned mastery intact."],
     ["Quests and AI mentor", "Quests adjusts practice to your study time and revisits recently missed or due topics. The mentor can explain mistakes or quiz you. Reference-guided answers stay available when cloud AI is unavailable."],
     ["Learning preferences", "Choose your goals, 5–30 minutes of study time and the kind of examples you relate to in Profile & settings. Example settings do not limit what you can learn. Restart the tour from this guide any time."],
   ] },

@@ -1,6 +1,6 @@
 # MarketQuest release checkpoint
 
-## Adaptive learning candidate
+## V1.1 adaptive learning
 
 The optional seven-question placement check and paired world assessments use
 the existing assessment and mastery tables. Each objective has its own
@@ -21,6 +21,19 @@ expert investing, foundational banking, a second-device sign-in, separate
 daily plans, wallet preservation, private sharing restrictions and consent
 withdrawal. The adaptive engine uses offline curriculum. This candidate
 requires no new schema migration and is separate from the V1.0 release.
+
+The release also tests a four-week practice sequence, the review intervals for
+each mastery level, perfect placement retakes and concurrent submissions.
+Simpler or assisted work leaves an expert review date in place. Vercel's
+opt-in hosted build check runs against the isolated Supabase project with
+Google, Gemini and paid calls disabled. It verifies both acceptance paths,
+the fictional trading ledger, retained preferences and trusted guardian
+consent, then removes its temporary learners.
+
+Rollback uses the previous Vercel production deployment
+`dpl_C2myPCN7YhcibQkiqV7pqX38fdrf`. Leave the schema and learner records in
+place. Learners can refresh their tabs to use the rollback build. A V1.1
+assessment or lesson already in progress may need the V1.1 build to resume.
 
 ## Phase 2 release candidate · 2 December 2026
 
