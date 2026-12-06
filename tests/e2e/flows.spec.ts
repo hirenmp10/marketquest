@@ -89,6 +89,9 @@ for (const width of [390, 768, 1440])
       await expect(
         page.getByRole("heading", { name: "Market simulator", exact: true }),
       ).toBeVisible();
+      const prices = page.locator(".chart-axis span");
+      await expect(prices).toHaveCount(4);
+      await expect(prices.first()).toHaveCSS("font-size", "12px");
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

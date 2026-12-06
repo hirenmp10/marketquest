@@ -48,7 +48,7 @@ export const calculators: Calc[] = [
     defaults: [25000, 5000, 1000],
     unit: "months",
     note: "Rounds up to a full month and assumes zero return.",
-    compute: (a, b, c) => Math.ceil(Math.max(0, a - b) / c),
+    compute: (a, b, c) => (b >= a ? 0 : Math.ceil((a - b) / c)),
   },
   {
     name: "Emergency fund",
@@ -105,10 +105,14 @@ export const calculators: Calc[] = [
     defaults: [10000, 30, 1000],
     unit: "months",
     note: "Fixed payments and monthly interest. Payment must exceed monthly interest.",
-    compute: (p, r, a) =>
-      r
-        ? Math.ceil(-Math.log1p((-p * r) / 1200 / a) / Math.log1p(r / 1200))
-        : Math.ceil(p / a),
+    compute: (p, r, a) => {
+      if (p === 0) return 0;
+      const monthly = r / 1200;
+      if (a <= p * monthly) return NaN;
+      return monthly
+        ? Math.ceil(-Math.log1p((-p * monthly) / a) / Math.log1p(monthly))
+        : Math.ceil(p / a);
+    },
   },
   {
     name: "Inflation",

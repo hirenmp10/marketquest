@@ -33,16 +33,26 @@ describe("Finance laboratory", () => {
     expect(calculate(calculators[0], [-1, 0, 0, 0, 0])).toBeNull();
     expect(calculate(calculators[6], [100, 0, 12])).toBe(1200);
   });
+  it("handles completed goals and credit balances without a monthly payment", () => {
+    expect(calculate(calculators[2], [2_000, 2_000, 0])).toBe(0);
+    expect(calculate(calculators[2], [2_000, 1_999, 0])).toBeNull();
+    expect(calculate(calculators[9], [0, 30, 0])).toBe(0);
+    expect(calculate(calculators[9], [10_000, 30, 250])).toBeNull();
+  });
 });
 describe("Academy rules", () => {
   it("has validated content and distinct correct choices for every objective", () => {
+    const examples = new Set<string>();
     for (const o of objectives) {
+      examples.add(createLesson(o.id, 0, 0).example);
       for (let i = 0; i < 3; i++) {
         const l = createLesson(o.id, i, i);
         expect(lessonSchema.safeParse(l).success).toBe(true);
         expect(new Set(l.choices).size).toBe(3);
       }
     }
+    expect(examples.size).toBe(objectives.length);
+    expect(createLesson("1-4", 0, 0).scenario).toMatch(/allowance varies/);
   });
   it("schedules review and tolerates the current rest day", () => {
     expect(dayIST(new Date("2026-01-01T20:00:00Z"))).toBe("2026-01-02");

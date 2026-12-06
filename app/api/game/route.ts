@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { transaction, DomainError, mode, type Tx } from "@/lib/db";
 import { previewKeyMatches, PreviewKeyRequired } from "@/lib/preview";
-import { hostedId, identify, rate } from "@/lib/identity";
+import { hostedId, identify, ProductionAdmissionRequired, rate } from "@/lib/identity";
 import { assign, answer, seed } from "@/lib/lessons";
 import { orderInput, place, cancel } from "@/lib/trading";
 import { companies } from "@/lib/market";
@@ -499,7 +499,9 @@ export async function POST(req: NextRequest) {
       {
         ...(e instanceof PreviewKeyRequired
           ? { code: "preview_key_required" }
-          : {}),
+          : e instanceof ProductionAdmissionRequired
+            ? { code: "admission_required" }
+            : {}),
         error:
           e instanceof DomainError
             ? e.message

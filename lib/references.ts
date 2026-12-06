@@ -44,7 +44,7 @@ export const references = [
     "An IPO offers shares to public investors. A dividend transfers value to shareholders. A split changes share count and unit price without automatically creating wealth.",
   ],
   [
-    "Revenue is sales before expenses. Gross margin deducts direct costs, while net margin uses profit after all expenses relative to revenue.",
+    "Revenue is sales before expenses. Gross profit is revenue minus the direct cost of sales. Gross margin is gross profit divided by revenue. Net margin is net profit divided by revenue. Multiply either ratio by one hundred to express it as a percentage.",
     "Assets are resources controlled by a business. Liabilities are obligations. Equity is the residual after subtracting liabilities from assets.",
     "An income statement reports performance over time. A balance sheet is a snapshot. A cash-flow statement follows actual cash movements.",
     "A business model describes customers, the value offered, how revenue arrives and how costs arise. Test each assumption with evidence.",

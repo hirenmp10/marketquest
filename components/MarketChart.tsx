@@ -12,79 +12,76 @@ export default function MarketChart({
     range = hi - lo || 1;
   const y = (v: number) => 12 + (143 * (hi - v)) / range;
   const w = 560 / bars.length;
+  const levels = [0, 1, 2, 3];
   return (
     <figure className="chart">
-      <svg
-        viewBox="0 0 630 203"
-        role="img"
-        aria-label={
-          "Simulated " +
-          (line ? "line" : "candlestick") +
-          " and volume chart from " +
-          money(bars[0].open, 2) +
-          " to " +
-          money(bars.at(-1)!.close, 2)
-        }
-      >
-        {[0, 1, 2, 3].map((n) => (
-          <g key={n}>
+      <div className="chart-plot">
+        <svg
+          viewBox="0 0 560 203"
+          role="img"
+          aria-label={
+            "Simulated " +
+            (line ? "line" : "candlestick") +
+            " and volume chart from " +
+            money(bars[0].open, 2) +
+            " to " +
+            money(bars.at(-1)!.close, 2)
+          }
+        >
+          {levels.map((n) => (
             <path
+              key={n}
               d={"M0 " + (12 + (143 * n) / 3) + "h560"}
               stroke="var(--line)"
               strokeDasharray="3 5"
             />
-            <text
-              x="567"
-              y={16 + (143 * n) / 3}
-              fill="var(--muted)"
-              fontSize="11"
-            >
-              {money(hi - (range * n) / 3, 2)}
-            </text>
-          </g>
-        ))}
-        {bars.map((b, i) => {
-          const color = b.close >= b.open ? "var(--mint)" : "var(--salmon)",
-            x = w * (i + 0.5);
-          return (
-            <g key={b.tick}>
-              {!line && (
-                <>
-                  <path
-                    stroke={color}
-                    d={"M" + x + "," + y(b.high) + "V" + y(b.low)}
-                  />
-                  <rect
-                    x={x - w * 0.33}
-                    y={Math.min(y(b.close), y(b.open))}
-                    width={w * 0.66}
-                    height={Math.max(1, Math.abs(y(b.close) - y(b.open)))}
-                    fill={color}
-                  />
-                </>
-              )}
-              <rect
-                x={x - w * 0.32}
-                y={200 - b.volume / 100}
-                width={w * 0.64}
-                height={b.volume / 100}
-                fill={color}
-                opacity=".35"
-              />
-            </g>
-          );
-        })}
-        {line && (
-          <polyline
-            points={bars
-              .map((b, i) => w * (i + 0.5) + "," + y(b.close))
-              .join(" ")}
-            fill="none"
-            stroke="var(--mint)"
-            strokeWidth="2"
-          />
-        )}
-      </svg>
+          ))}
+          {bars.map((b, i) => {
+            const color = b.close >= b.open ? "var(--mint)" : "var(--salmon)",
+              x = w * (i + 0.5);
+            return (
+              <g key={b.tick}>
+                {!line && (
+                  <>
+                    <path
+                      stroke={color}
+                      d={"M" + x + "," + y(b.high) + "V" + y(b.low)}
+                    />
+                    <rect
+                      x={x - w * 0.33}
+                      y={Math.min(y(b.close), y(b.open))}
+                      width={w * 0.66}
+                      height={Math.max(1, Math.abs(y(b.close) - y(b.open)))}
+                      fill={color}
+                    />
+                  </>
+                )}
+                <rect
+                  x={x - w * 0.32}
+                  y={200 - b.volume / 100}
+                  width={w * 0.64}
+                  height={b.volume / 100}
+                  fill={color}
+                  opacity=".35"
+                />
+              </g>
+            );
+          })}
+          {line && (
+            <polyline
+              points={bars
+                .map((b, i) => w * (i + 0.5) + "," + y(b.close))
+                .join(" ")}
+              fill="none"
+              stroke="var(--mint)"
+              strokeWidth="2"
+            />
+          )}
+        </svg>
+        <div className="chart-axis" aria-hidden="true">
+          {levels.map((n) => <span key={n}>{money(hi - (range * n) / 3, 2)}</span>)}
+        </div>
+      </div>
       <figcaption>
         One bar per simulator minute · lower bars show trading volume
       </figcaption>

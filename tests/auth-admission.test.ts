@@ -55,3 +55,37 @@ it("limits new Auth users to approved adult learners with recorded consent", asy
     await db.close();
   }
 });
+
+it("checks adult consent when an existing Auth user opens the workspace", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`
+      create role anon; create role authenticated; create role supabase_auth_admin;
+      create schema auth;
+      create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+      create table public.profiles(id text primary key,onboarded integer,adult integer);
+    `);
+    await db.exec(await readFile(new URL("../supabase/operations/auth-admission.sql", import.meta.url), "utf8"));
+    const owner = "00000000-0000-0000-0000-000000000001";
+    const tx: import("../lib/db").Tx = {
+      rows: async <T>(sql: string, values?: import("../lib/db").Value[]) => {
+        let index = 0;
+        return (await db.query<T>(sql.replace(/\?/g, () => "$" + ++index), values)).rows;
+      },
+      run: async () => { throw new Error("Admission should only read"); },
+    };
+    const { hasAdultAdmission } = await import("../lib/admission");
+    await db.exec(`
+      insert into marketquest_auth_private.admission_policy(privacy_notice_version) values('v1');
+      insert into auth.users values('${owner}', 'owner@example.test', now());
+    `);
+    await expect(hasAdultAdmission(tx, owner)).resolves.toBe(false);
+    await db.exec("insert into marketquest_auth_private.approved_learners values('owner@example.test',now(),now(),'v1',null)");
+    await expect(hasAdultAdmission(tx, owner)).resolves.toBe(true);
+    await expect(hasAdultAdmission(tx, owner, true)).resolves.toBe(false);
+    await db.exec("update marketquest_auth_private.approved_learners set revoked_at=now()");
+    await expect(hasAdultAdmission(tx, owner)).resolves.toBe(false);
+  } finally {
+    await db.close();
+  }
+});

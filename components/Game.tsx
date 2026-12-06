@@ -229,8 +229,9 @@ export default function Game({
       return pendingRequest
         .then((r) => {
           if (generation !== authGeneration.current) return;
-          if (r.code === "sign_in_required") {
+          if (r.code === "sign_in_required" || r.code === "admission_required") {
             clearWorkspace();
+            if (r.code === "admission_required") setToast(r.error);
             return;
           }
           setKeyRequired(r.code === "preview_key_required");
@@ -368,8 +369,9 @@ export default function Game({
         if (generation !== authGeneration.current) return null;
         const response = await request(op, data, undefined, hosted);
         if (generation !== authGeneration.current) return null;
-        if (response.code === "sign_in_required") {
+        if (response.code === "sign_in_required" || response.code === "admission_required") {
           clearWorkspace();
+          if (response.code === "admission_required") setToast(response.error);
           return null;
         }
         if (response.error) {
@@ -466,7 +468,7 @@ export default function Game({
               Market<span>Quest</span>
             </span>
           </div>
-          <div className="signin-session" aria-busy={checkingSession}>
+          <div className="signin-session">
             <div
               className={checkingSession ? "signin-form-pending" : undefined}
               inert={checkingSession}

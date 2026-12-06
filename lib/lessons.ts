@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { companies } from "./market";
 import { checks } from "./checks";
+import { examples } from "./examples";
 import { objectives, worlds, reviewDay, dayIST } from "./curriculum";
 import { randomUUID, createHash } from "node:crypto";
 import { DomainError, type Tx } from "./db";
@@ -66,7 +67,7 @@ const tasks = [
     "Multiply one month of essentials by three.",
   ],
   [
-    "Two authorized UPI debits of ₹B leave an opening balance of ₹A. What remains?",
+    "Your account starts with ₹A. Two authorized UPI payments of ₹B each are debited. What remains?",
     "Record each debit once, then subtract both from the opening balance.",
   ],
   [
@@ -138,7 +139,7 @@ export function createLesson(
     .replace("{low}", String(A - B))
     .replace("{high}", String(B + 50));
   const numericTopics = [
-    [1, 2, 3],
+    [1, 2],
     [1],
     [3],
     [0],
@@ -169,8 +170,7 @@ export function createLesson(
     prerequisites: o.index ? [w.topics[o.index - 1]] : [],
     minutes: score > 1 ? 8 : 6,
     explanation: reference || o.reference,
-    example:
-      numeric + " " + tasks[n][1] + " Here the result is " + result + ".",
+    example: examples[n][o.index],
     application:
       "Use the idea of " +
       o.title.toLowerCase() +
@@ -208,10 +208,6 @@ export async function assign(tx: Tx, owner: string, objective: string) {
       "Complete the previous lesson to unlock this objective",
     );
   const v = m.find((x) => x.objective === o.id);
-  const [ref] = await tx.rows<{ reference: string }>(
-    "SELECT reference FROM objectives WHERE id=?",
-    [o.id],
-  );
   const approved = await tx.rows<{ id: string; body: string }>(
     "SELECT id,body FROM lessons WHERE objective=? AND status='approved' AND source!='studio' ORDER BY id",
     [o.id],
@@ -227,7 +223,6 @@ export async function assign(tx: Tx, owner: string, objective: string) {
     o.id,
     (v?.attempts ?? 0) + applied,
     v?.score ?? (prefs.difficulty === "Challenge" ? 2 : prefs.difficulty === "Guided" ? 0 : applied),
-    ref.reference,
   );
   const studioId = createHash("sha256")
     .update(JSON.stringify([body, v?.attempts ?? 0, dayIST()]))

@@ -1,0 +1,109 @@
+# MarketQuest V1.0 release candidate
+
+Production uses the existing [MarketQuest website](https://marketquest-two.vercel.app).
+The [isolated adult pilot](https://marketquest-auth-test.vercel.app) handles
+consented Gemini testing and approved Google sign-in. Keep the two Supabase
+projects, domains, OAuth clients, and secrets separate.
+
+## What changed
+
+- All 61 Academy objectives have their own worked example. Variable-allowance
+  questions assess planning for lower months. The business lesson distinguishes
+  gross profit from gross margin.
+- The savings and credit calculators return zero months for a completed goal
+  or cleared balance. They check for an insufficient payment while money is owed.
+- Market chart prices stay readable on narrow screens. The sign-in form keeps
+  its reserved space during session checks and announces the status.
+- Production OAuth now fails closed at the workspace API. The server checks
+  the method only after Supabase verifies the access token. If production Google
+  is enabled, all workspace sessions are checked against the current private
+  adult admission policy, including existing accounts and automatic links.
+  Existing password sign-ins continue with production Google disabled.
+
+The release uses the existing schema. There are no changes to stored learner
+progress, trade settlement, wallets, or account IDs.
+
+## Test evidence
+
+- Lint, type checks, 60 unit and integration tests, a production build, and
+  18 Chromium browser scenarios passed locally. Browser coverage includes
+  desktop and mobile navigation, lessons and assessments, quiz grading and
+  reward replay, mentor fallback, virtual buys and sells, limit orders,
+  calculators, private leagues, settings, and data privacy.
+- The loopback GoTrue, PostgreSQL and Mailpit fixture covered 11 authentication
+  and onboarding scenarios, including confirmation and resend, failed sign-in,
+  recovery, registration and wallet deduplication, relinking rejection,
+  onboarding resumption on a second device, logout, and account deletion.
+  This verifies the flow using test inboxes.
+- Browser checks verified the standalone manifest, service worker registration,
+  offline field guide, public-only cache, and retention of the local session
+  when the worker was reinstalled. The phone checks emulate Pixel 7 and iPhone
+  13. Actual OS installation and sessions on physical phones remain untested.
+- The pilot automatically ran on December 5, 2026 at 19:09:29 IST. It added
+  zero duplicate plans after the earlier manual check prepared four. Production
+  automatically ran at 19:23:23 IST and reported zero new plans. Both checks
+  used the clock-specific job record. Neither had a matching error record.
+- The isolated adult pilot previously passed real Gemini generation, verified
+  key binding, consent and revocation, quota tracking, cache reuse, and
+  duplicate prevention. Production continues using reference-guided learning.
+- A targeted scan covered 360 versioned text blobs for common credential
+  patterns and service-role tokens. It found no recognizable credentials.
+  Rotate any confirmed exposed credential in its provider console, replace its
+  secure binding and verify the replacement before revoking the old value.
+
+## Installation
+
+On Android, use **Chrome → Install app** or **Add to Home screen**. The optional
+debug-signed Android 7+ launcher opens the permanent site in your browser. It
+uses the same package and signer as the earlier 1.1 launcher. Verify the
+download against the SHA-256 published in the GitHub release before sideloading.
+For each installed browser context, sign in with the same account to restore
+progress.
+
+On iPhone, open MarketQuest in Safari, tap **Share → Add to Home Screen**,
+enable **Open as Web App** if offered, and tap **Add**. Open it from the home
+screen and sign in. Account changes and trading require a connection. The
+public field guide is available offline after the first online visit.
+
+## Production integration gates
+
+The release candidate can serve the existing password accounts while these
+checks are completed. Publish the final `v1.0.0` tag after the required hosted
+authentication flows pass.
+
+1. **Confirmation and recovery.** Save an owner-approved free SMTP sender in
+   [Supabase Auth SMTP](https://supabase.com/dashboard/project/vzdjnezimyxueawurdbc/auth/smtp).
+   For a small private group, use a dedicated Gmail address with two-step
+   verification, `smtp.gmail.com`, port `587`, and a Google app password kept
+   only in Supabase. Keep confirmation required. Run a signup confirmation and
+   recovery test at an approved external inbox before opening registration.
+   [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Google app passwords](https://support.google.com/accounts/answer/185833)
+2. **Google.** Record approval and current production privacy consent for each
+   verified adult invitee, including existing accounts that will keep access.
+   Install the private production admission policy, review grants, and configure
+   the Before User Created hook. Use the production Google Web client and
+   callback at `https://vzdjnezimyxueawurdbc.supabase.co/auth/v1/callback`.
+   Allow `https://marketquest-two.vercel.app/?oauth=google` in Supabase.
+   Test existing verified-email linking, an approved new account, and a rejected
+   identity before exposing the button. Pilot approvals remain scoped to the
+   pilot. [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+3. **Gemini.** Keep the public site in curriculum mode if its audience could
+   include minors. Use the restricted adult pilot for live AI until a production
+   adult-only application scope, regional eligibility, versioned consent,
+   separate unbilled key and fail-closed tests have been approved. Do not enable
+   billing. [Production Gemini safeguards](PHASE_4.md) · [Google terms](https://ai.google.dev/gemini-api/terms)
+
+## Maintenance and rollback
+
+Keep the existing daily Vercel schedule at 13:00 UTC. Inspect the
+`vercel-cron/adventures/YYYY-MM-DD` record for the clock invocation and the
+`adventure-errors/YYYY-MM-DD` record if it is missing. A zero prepared count
+can indicate that the day’s plans already exist. Keep Supabase backups and
+access tokens in secure tooling.
+
+Before every deployment, note the current production deployment ID and check
+the exact project and domain. Rebuild and verify an unassigned candidate,
+then promote it. For this candidate the rollback target is
+`dpl_8fkiLT5NAkq9KEaiedgEFC8omnvk`. Roll back the application deployment through
+the existing Vercel project, verify the public domain and recheck password
+authentication and cron registration. Stored learner data stays in Supabase.

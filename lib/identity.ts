@@ -1,11 +1,33 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { checkPreviewRequest, PreviewKeyRequired } from "./preview";
-import { DomainError, mode, type Tx } from "./db";
+import { DomainError, mode, transaction, type Tx } from "./db";
+import { hasAdultAdmission } from "./admission";
 import { firstOnboarding } from "./onboarding";
 import type { NextRequest } from "next/server";
 export const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex");
+const productionSupabase = "https://vzdjnezimyxueawurdbc.supabase.co";
+
+export class ProductionAdmissionRequired extends DomainError {
+  constructor(message: string) {
+    super(message, 403);
+  }
+}
+
+function verifiedOAuthSession(token: string, metadata: Record<string, unknown>) {
+  // getUser has already verified this exact access token and its project.
+  const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+  const methods = Array.isArray(claims.amr)
+    ? claims.amr.map((value: { method?: string } | null) => value?.method)
+    : [];
+  if (methods.includes("oauth")) return true;
+  if (["password", "otp", "magiclink", "recovery", "invite", "email/signup", "email_change"]
+    .some((value) => methods.includes(value))) return false;
+  return metadata.provider === "google" ||
+    (Array.isArray(metadata.providers) && metadata.providers.includes("google"));
+}
+
 export async function hostedId(req: NextRequest) {
   const access = mode();
   if (access === "preview") {
@@ -45,6 +67,14 @@ export async function hostedId(req: NextRequest) {
     );
   if (error || !data.user)
     throw new DomainError("Your session expired. Sign in again.", 401);
+  if (url.trim() === productionSupabase) {
+    if (process.env.NEXT_PUBLIC_GOOGLE_ENABLED === "true") {
+      const admitted = await transaction((tx) => hasAdultAdmission(tx, data.user.id)).catch(() => false);
+      if (!admitted) throw new ProductionAdmissionRequired("This workspace requires an approved invitation.");
+    } else if (verifiedOAuthSession(token, data.user.app_metadata)) {
+      throw new ProductionAdmissionRequired("Google sign-in is unavailable. Use email and password.");
+    }
+  }
   return data.user.id;
 }
 export async function identify(

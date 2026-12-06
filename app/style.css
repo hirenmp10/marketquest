@@ -1121,10 +1121,27 @@ button.secondary[aria-pressed="true"] {
 .chart {
   margin: 15px 0 8px;
 }
+.chart-plot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0.5rem;
+}
 .chart svg {
   width: 100%;
   display: block;
 }
+.chart-axis {
+  display: grid;
+  grid-template-rows: 5.91% repeat(3, 23.48%) 23.65%;
+  align-items: start;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chart-axis::before { content: ""; }
+.chart-axis span { transform: translateY(-50%); }
 .chart figcaption {
   font-size: 10px;
   color: var(--muted);
@@ -1905,7 +1922,6 @@ legend {
   .hero .primary { min-height: 44px; }
   .today-strip { grid-template-columns: auto 1fr; padding: .9rem; gap: .65rem; }
   .today-strip .secondary { grid-column: 2; justify-self: start; }
-  .chart svg text { font-size: 15px; }
 }
 .install-guide summary {
   cursor: pointer;

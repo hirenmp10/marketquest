@@ -134,3 +134,9 @@ The [Phase 4 report](PHASE_4.md) defines isolated deployment settings, live test
 fixtures, the first clock-driven scheduler check and the production rollback.
 Free Gemini requires the active adult admission list and current per-request
 consent. The application sends selected public curriculum content.
+
+## V1.0 candidate
+
+See the [V1.0 release report and rollback instructions](V1_RELEASE.md) for
+the content review, browser and authentication evidence, APK verification,
+scheduler results and remaining production authentication gates.

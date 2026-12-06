@@ -107,6 +107,19 @@ test("offline navigation serves only the public field guide", async ({
   });
   expect(paths).toContain("/offline.html");
   expect(paths.every((p) => !p.startsWith("/api/"))).toBe(true);
+  await context.setOffline(false);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Start learning" })).toBeVisible();
+  const session = (await context.cookies()).find(({ name }) => name === "mq_session");
+  expect(session).toBeDefined();
+  await page.evaluate(async () => {
+    await caches.open("marketquest-public-guide-old-fixture");
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.unregister();
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).includes("marketquest-public-guide-old-fixture"))).toBe(false);
+  expect((await context.cookies()).find(({ name }) => name === "mq_session")?.value).toBe(session?.value);
 });
 test("learner cannot open the admin queue, submit oversized bodies or change someone else’s order", async ({
   request,

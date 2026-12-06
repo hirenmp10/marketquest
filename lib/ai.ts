@@ -2,7 +2,8 @@ import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";
 import { dayIST, objectives, worlds } from "./curriculum";
 import { createLesson, lessonSchema, type Lesson } from "./lessons";
-import { DomainError, mode, transaction, type Tx } from "./db";
+import { DomainError, mode, transaction } from "./db";
+import { hasAdultAdmission } from "./admission";
 import { geminiPilotConsent } from "./gemini-pilot";
 import { geminiQuota, geminiQuotaLimits, pauseGemini, reserveGeminiQuota } from "./gemini-quota";
 export const promptVersion = "teacher-2";
@@ -25,31 +26,15 @@ const freeModel = "gemini-3.1-flash-lite";
 const pilotOrigin = "https://marketquest-auth-test.vercel.app";
 const pilotSupabase = "https://qpfuhlnnlrhvnxakzvld.supabase.co";
 
-async function pilotLearner(tx: Tx, owner: string) {
-  const [row] = await tx.rows<{ admitted: boolean }>(
-    `SELECT EXISTS (
-      SELECT 1 FROM auth.users u
-      JOIN marketquest_auth_private.approved_learners a ON a.email=lower(btrim(u.email))
-      JOIN marketquest_auth_private.admission_policy p USING (privacy_notice_version)
-      JOIN public.profiles profile ON profile.id=u.id::text
-      WHERE u.id::text=? AND u.email_confirmed_at IS NOT NULL
-        AND a.adult_verified_at<=now() AND a.privacy_accepted_at<=now() AND a.revoked_at IS NULL
-        AND (profile.onboarded=0 OR profile.adult=1)
-    ) AS admitted`,
-    [owner],
-  );
-  return row?.admitted === true;
-}
-
 export async function geminiPilotAllowed(owner: string) {
   if (aiConfiguration().tier !== "gemini-free") return false;
-  return transaction((tx) => pilotLearner(tx, owner)).catch(() => false);
+  return transaction((tx) => hasAdultAdmission(tx, owner, true)).catch(() => false);
 }
 
 export async function geminiPilotStatus(owner: string) {
   if (aiConfiguration().tier !== "gemini-free") return null;
   return transaction(async (tx) => {
-    if (!(await pilotLearner(tx, owner))) return null;
+    if (!(await hasAdultAdmission(tx, owner, true))) return null;
     const { limits, remaining, retryAfterMs, paused } = await geminiQuota(tx, owner);
     return { limits, remaining, retryAfterMs, paused };
   }).catch(() => null);
@@ -196,7 +181,7 @@ export async function boundedCall(
     const permitted = await transaction(async (tx) => {
       if (i === 0) {
         if (free) {
-          if (!pilotConsent || !(await pilotLearner(tx, owner))) return false;
+          if (!pilotConsent || !(await hasAdultAdmission(tx, owner, true))) return false;
         } else if (mode() === "hosted") {
           const [learner] = await tx.rows<{ adult: number; onboarded: number }>(
             "SELECT adult,onboarded FROM profiles WHERE id=?",
