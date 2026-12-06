@@ -28,7 +28,7 @@ progress, trade settlement, wallets, or account IDs.
 ## Test evidence
 
 - Lint, type checks, 61 unit and integration tests, a production build, and
-  18 Chromium browser scenarios passed locally. Browser coverage includes
+  19 Chromium browser scenarios passed for the mobile candidate. Browser coverage includes
   desktop and mobile navigation, lessons and assessments, quiz grading and
   reward replay, mentor fallback, virtual buys and sells, limit orders,
   calculators, private leagues, settings, and data privacy.
@@ -37,10 +37,12 @@ progress, trade settlement, wallets, or account IDs.
   recovery, registration and wallet deduplication, relinking rejection,
   onboarding resumption on a second device, logout, and account deletion.
   This verifies the flow using test inboxes.
-- Browser checks verified the standalone manifest, service worker registration,
-  offline field guide, public-only cache, and retention of the local session
-  when the worker was reinstalled. The phone checks emulate Pixel 7 and iPhone
-  13. Actual OS installation and sessions on physical phones remain untested.
+- The owner confirmed that the isolated Android app opens without browser
+  controls. In an installed Chromium window, the loopback Auth fixture passed
+  confirmation, session restoration, logout, keyboard and compact layout
+  checks, Academy XP, virtual trading and a cross-origin PKCE return using a
+  test identity provider. Live Google return on a phone still awaits a
+  participant. The iPhone CI suite covers WebKit browser behavior.
 - The pilot automatically ran on December 5, 2026 at 19:09:29 IST. It added
   zero duplicate plans after the earlier manual check prepared four. Production
   automatically ran at 19:23:23 IST. Its returning learner had saved XP but lacked
@@ -85,27 +87,31 @@ The release candidate can serve the existing password accounts while these
 checks are completed. Publish the final `v1.0.0` tag after the required hosted
 authentication flows pass.
 
-1. **Confirmation and recovery.** Save an owner-approved free SMTP sender in
+1. **Confirmation and recovery passed.** Production Gmail SMTP delivered a
+   signup confirmation and a recovery message to the authorized external
+   inbox. The recipient confirmed the signup and used the reset password to
+   sign in. The temporary account and its associated workspace were removed,
+   and email confirmation remains required. Keep the app password in
    [Supabase Auth SMTP](https://supabase.com/dashboard/project/vzdjnezimyxueawurdbc/auth/smtp).
-   For a small private group, use a dedicated Gmail address with two-step
-   verification, `smtp.gmail.com`, port `587`, and a Google app password kept
-   only in Supabase. Keep confirmation required. Run a signup confirmation and
-   recovery test at an approved external inbox before opening registration.
    [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Google app passwords](https://support.google.com/accounts/answer/185833)
-2. **Google.** Record approval and current production privacy consent for each
-   verified adult invitee, including existing accounts that will keep access.
-   Install the private production admission policy, review grants, and configure
+2. **Google is disabled in production.** Confirm the exact verified email,
+   adult eligibility, acceptance date and production privacy notice version
+   for each approved learner, including existing accounts that will keep
+   access. Apply the private admission schema after review, check grants, and configure
    the Before User Created hook. Use the production Google Web client and
    callback at `https://vzdjnezimyxueawurdbc.supabase.co/auth/v1/callback`.
    Allow `https://marketquest-two.vercel.app/?oauth=google` in Supabase.
-   Test existing verified-email linking, an approved new account, and a rejected
-   identity before exposing the button. Pilot approvals remain scoped to the
-   pilot. [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
-3. **Gemini.** Keep the public site in curriculum mode if its audience could
-   include minors. Use the restricted adult pilot for live AI until a production
-   adult-only application scope, regional eligibility, versioned consent,
-   separate unbilled key and fail-closed tests have been approved. Do not enable
-   billing. [Production Gemini safeguards](PHASE_4.md) · [Google terms](https://ai.google.dev/gemini-api/terms)
+   Keep the public button off while verifying provider-side rejection, an
+   approved new learner, and automatic linking to the original verified
+   learner account. Check that its wallet and progress are preserved. Pilot
+   consent applies only to the pilot.
+   [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
+3. **Gemini is pilot-only.** The provider is pinned to the isolated origin and
+   database. Production activation requires an approved adult-only application
+   scope in eligible Free Tier regions, explicit current consent, and a
+   separate unbilled server key. Keep the offline curriculum available and
+   paid calls disabled.
+   [Production Gemini safeguards](PHASE_4.md) · [Google terms](https://ai.google.dev/gemini-api/terms)
 
 ## Maintenance and rollback
 
@@ -117,7 +123,7 @@ access tokens in secure tooling.
 
 Before every deployment, note the current production deployment ID and check
 the exact project and domain. Rebuild and verify an unassigned candidate,
-then promote it. For this candidate the rollback target is
-`dpl_8fkiLT5NAkq9KEaiedgEFC8omnvk`. Roll back the application deployment through
+then promote it. For the mobile candidate the current production rollback target is
+`dpl_ECBbUjgjBZRRMF956SFG1JtEkGoP`. Roll back the application deployment through
 the existing Vercel project, verify the public domain and recheck password
 authentication and cron registration. Stored learner data stays in Supabase.
