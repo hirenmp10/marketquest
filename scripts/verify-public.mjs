@@ -75,6 +75,16 @@ try {
     );
     const metrics = await page.evaluate(() => window.mqPaint);
     await page.screenshot({ path: output + "/" + device + ".png" });
+    if (origin.hostname === "marketquest-two.vercel.app") {
+      await page.getByRole("link", { name: "Terms & privacy", exact: true }).click();
+      await page.getByRole("heading", { name: "Younger learners", exact: true }).waitFor();
+      const contact = page.getByRole("link", { name: "marketquest.noreply@gmail.com", exact: true });
+      await contact.waitFor();
+      assert.equal(await contact.getAttribute("href"), "mailto:marketquest.noreply@gmail.com");
+      assert.match(await page.locator("main").innerText(), /MarketQuest Privacy & Support/);
+      await page.getByRole("link", { name: "Back to sign in", exact: true }).click();
+      await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+    }
     await page
       .getByRole("button", { name: "Create account", exact: true })
       .click();
