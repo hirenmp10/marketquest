@@ -28,9 +28,10 @@ containers+=("$(docker run -d --rm --name "$fixture_pg" --network "$fixture_net"
 containers+=("$(docker run -d --rm --name "$fixture_mail" --network "$fixture_net" \
   -p 127.0.0.1:3197:8025 axllent/mailpit:v1.27.8)")
 for attempt in $(seq 1 25); do
-  if docker exec "$fixture_pg" pg_isready -q; then break; fi
+  if docker exec "$fixture_pg" pg_isready -q -h 127.0.0.1 -U postgres -d marketquest_audit; then break; fi
   sleep 1
 done
+docker exec "$fixture_pg" pg_isready -h 127.0.0.1 -U postgres -d marketquest_audit >/dev/null
 docker cp "$fixture_dir/cert.pem" "$fixture_pg:/tmp/fixture.crt"
 docker cp "$fixture_dir/key.pem" "$fixture_pg:/tmp/fixture.key"
 docker exec -u root "$fixture_pg" sh -c 'chown postgres:postgres /tmp/fixture.* && chmod 600 /tmp/fixture.key'
