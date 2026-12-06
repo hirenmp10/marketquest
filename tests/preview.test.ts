@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { digest, hostedId, identify } from "../lib/identity";
+import { digest, hostedAccount, identify } from "../lib/identity";
 import { mode, type Tx } from "../lib/db";
 import { PreviewKeyRequired, previewKeyMatches } from "../lib/preview";
 
@@ -19,8 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 it("checks exact browser origin and configured HTTP Host behind TLS termination", async () => {
-  expect(await hostedId(request())).toBeNull();
-  expect(await hostedId(request({ host: "127.0.0.1:3000" }))).toBeNull();
+  expect(await hostedAccount(request())).toBeNull();
+  expect(await hostedAccount(request({ host: "127.0.0.1:3000" }))).toBeNull();
   const rejected: Record<string, string>[] = [
     { origin: "" },
     { origin: "null" },
@@ -33,20 +33,20 @@ it("checks exact browser origin and configured HTTP Host behind TLS termination"
     { origin: "", forwarded: "proto=https;host=example-preview.test" },
   ];
   for (const headers of rejected)
-    await expect(hostedId(request(headers))).rejects.toThrow("host or origin");
+    await expect(hostedAccount(request(headers))).rejects.toThrow("host or origin");
 });
 it("requires private configuration and keeps local and hosted deployment restrictions", async () => {
   expect(previewKeyMatches(null)).toBe(false);
   expect(previewKeyMatches("incorrect")).toBe(false);
   expect(previewKeyMatches(key)).toBe(true);
   vi.stubEnv("MQ_PREVIEW_KEY_SHA256", "");
-  await expect(hostedId(request())).rejects.toThrow("configured");
+  await expect(hostedAccount(request())).rejects.toThrow("configured");
   vi.stubEnv("VERCEL", "1");
   expect(mode).toThrow("hosted authentication");
   vi.stubEnv("VERCEL", "");
   vi.stubEnv("APP_MODE", "local");
   vi.stubEnv("NODE_ENV", "production");
-  await expect(hostedId(request())).rejects.toThrow("loopback");
+  await expect(hostedAccount(request())).rejects.toThrow("loopback");
 });
 it("denies unrecognized sessions before any write and resumes an existing identity", async () => {
   const tx = {

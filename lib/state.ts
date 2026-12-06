@@ -5,12 +5,13 @@ import { dayIST, streakOf, objectives } from "./curriculum";
 import { type Mastery } from "./lessons";
 import { leagues } from "./social";
 import { isAdmin } from "./identity";
+import type { PrivateLearning } from "./privacy";
 // Only public synthetic quotes are shared. Player balances and progress are
 // always read inside the player's current transaction.
 let latestQuotes:
   { key: string; market: ReturnType<typeof marketSnapshot> } | undefined;
 
-export async function snapshot(tx: Tx, id: string) {
+export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearning = null) {
   const t = tickNow();
   const day = dayIST();
   const rules = await marketRules(tx);
@@ -103,7 +104,7 @@ export async function snapshot(tx: Tx, id: string) {
       "SELECT id,body,created FROM journals WHERE owner=? ORDER BY created DESC LIMIT 50",
       [id],
     ),
-    leagues(tx, id),
+    privateLearning ? [] : leagues(tx, id),
     tx.rows<{ tool: string; inputs: string }>(
       "SELECT tool,inputs FROM plans WHERE owner=?",
       [id],
@@ -176,8 +177,10 @@ export async function snapshot(tx: Tx, id: string) {
     activities: activities.map((activity) => activity.kind),
     scenarios,
     mode: mode(),
+    privateLearning,
     profile: {
       ...profile,
+      ...(privateLearning ? { adult: 0, share: 0 } : {}),
       preferences: prefs,
     },
     admin: isAdmin(id),

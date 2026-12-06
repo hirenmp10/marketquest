@@ -83,9 +83,11 @@ release key. The old debug signer should not be used to establish origin trust.
 
 ## Production integration gates
 
-The release candidate can serve the existing password accounts while these
-checks are completed. Publish the final `v1.0.0` tag after the required hosted
-authentication flows pass.
+MarketQuest serves learners in India, including eligible younger learners
+with a guardian-managed account. Email/password is the production sign-in
+method for V1.0. Verify the public privacy notice and named contact, guardian
+setup and withdrawal, production smoke tests and the automatic learning run
+before publishing `v1.0.0`.
 
 1. **Confirmation and recovery passed.** Production Gmail SMTP delivered a
    signup confirmation and a recovery message to the authorized external
@@ -94,24 +96,56 @@ authentication flows pass.
    and email confirmation remains required. Keep the app password in
    [Supabase Auth SMTP](https://supabase.com/dashboard/project/vzdjnezimyxueawurdbc/auth/smtp).
    [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp) · [Google app passwords](https://support.google.com/accounts/answer/185833)
-2. **Google is disabled in production.** Confirm the exact verified email,
-   adult eligibility, acceptance date and production privacy notice version
-   for each approved learner, including existing accounts that will keep
-   access. Apply the private admission schema after review, check grants, and configure
-   the Before User Created hook. Use the production Google Web client and
-   callback at `https://vzdjnezimyxueawurdbc.supabase.co/auth/v1/callback`.
-   Allow `https://marketquest-two.vercel.app/?oauth=google` in Supabase.
-   Keep the public button off while verifying provider-side rejection, an
-   approved new learner, and automatic linking to the original verified
-   learner account. Check that its wallet and progress are preserved. Pilot
-   consent applies only to the pilot.
-   [Supabase Google setup](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)
-3. **Gemini is pilot-only.** The provider is pinned to the isolated origin and
-   database. Production activation requires an approved adult-only application
-   scope in eligible Free Tier regions, explicit current consent, and a
-   separate unbilled server key. Keep the offline curriculum available and
-   paid calls disabled.
-   [Production Gemini safeguards](PHASE_4.md) · [Google terms](https://ai.google.dev/gemini-api/terms)
+2. **Google sign-in stays optional.** Google account and Family Link eligibility
+   is separate from MarketQuest consent. Google sign-in proves control of the
+   account. MarketQuest still needs operator verification for adult sharing
+   and parent or guardian consent for a younger learner. Leave the provider
+   disabled in production until admission and linking can handle these
+   requirements. Password sign-in and recovery remain available.
+   [Google account age requirements](https://support.google.com/accounts/answer/1350409) · [Family Link supervision](https://support.google.com/families/answer/9055704)
+3. **Gemini is pilot-only.** Production uses the curriculum-based mentor,
+   personalized daily learning, adaptive quizzes and the fictional market.
+   The separate Gemini pilot accepts verified, consenting adults in eligible
+   regions. Keep the production provider flags and paid calls disabled.
+   [Pilot safeguards](PHASE_4.md) · [Gemini terms](https://ai.google.dev/gemini-api/terms)
+
+## Guardian-managed access in India
+
+India's Digital Personal Data Protection Act treats a person under 18 as a
+child. The commencement notification schedules section 9 and the associated
+rules on verifiable parental consent for May 2027. Use the safeguards from
+launch. Review how the educational records and adaptation qualify under the
+child-data rules before those provisions apply. No educational exemption is
+assumed for MarketQuest.
+[DPDP Act](https://www.indiacode.nic.in/handle/123456789/22037) · [Commencement notification](https://www.meity.gov.in/static/uploads/2025/11/c56ceae6c383460ca69577428d36828b.pdf) · [DPDP Rules](https://www.meity.gov.in/static/uploads/2025/11/53450e6e5dc0bfa85ebd78686cadad39.pdf)
+
+- Name a privacy and enrollment operator and put a monitored business mailbox
+  in `NEXT_PUBLIC_MQ_PRIVACY_NAME` and `NEXT_PUBLIC_MQ_PRIVACY_EMAIL` in the
+  production Vercel build. The public notice at `/legal` explains data uses,
+  private learning, withdrawal, deletion and the contact route.
+- Before creating an account for a younger learner, the operator verifies a
+  parent or legal guardian, including adult identity, age and authority, using
+  reliable evidence through a secure process. Share notice
+  `marketquest-india-v1` and record when consent was granted. The guardian
+  supplies their own mailbox. Do not upload identity documents to MarketQuest,
+  collect the child's birth date in the app or copy pilot approvals.
+- Use the production Supabase Auth Admin API in a trusted operator process.
+  Create a **new** user with the guardian's verified-by-the-operator mailbox,
+  a generated temporary password and `email_confirm: false`. Set trusted
+  `app_metadata.marketquest_guardian_consent` with the actual `verifiedAt` and
+  `consentedAt` ISO timestamps and `notice: "marketquest-india-v1"`. The guardian
+  uses **Forgot password?** to verify control of the mailbox and set their own
+  password. Never send the temporary password or reuse an existing learner
+  account for another learner. Keep admin credentials server-side.
+- Guardian-managed workspaces can use the private curriculum, adaptive practice
+  and virtual wallet. League participation and opt-in email reminders require
+  verified adult eligibility. To allow adult sharing, set the actual
+  `app_metadata.marketquest_adult_verified_at` timestamp after verification.
+  Learners opt into sharing separately in Profile & settings.
+- On guardian withdrawal, set `revokedAt` on the existing consent record.
+  Workspace access and new scheduled processing stop while the operator handles
+  erasure or another valid request. The existing Auth deletion trigger removes
+  the associated workspace when the account is deleted.
 
 ## Maintenance and rollback
 

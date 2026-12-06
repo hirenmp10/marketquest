@@ -729,6 +729,65 @@ try {
   passed.push(
     "hosted account deletion removes Auth identity and wallet and preserves the other account",
   );
+
+  // Reserved synthetic identity in the isolated Auth and Mailpit fixture.
+  const guardianEmail = "guardian-" + randomUUID() + "@example.test";
+  const now = new Date().toISOString();
+  const guardianConsent = {
+    notice: "marketquest-india-v1",
+    verifiedAt: now,
+    consentedAt: now,
+  };
+  const enrollment = await authCall("/admin/users", {
+    email: guardianEmail,
+    password: randomUUID(),
+    email_confirm: false,
+    app_metadata: { marketquest_guardian_consent: guardianConsent },
+  }, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  assert.ok(enrollment.ok, "The operator can provision a guardian-controlled account");
+  const { id: guardianId } = await enrollment.json();
+  const guardianPage = await openDevice();
+  await guardianPage.goto(app + "/legal");
+  await guardianPage.getByRole("heading", { name: "Younger learners" }).waitFor();
+  await guardianPage.goto(app);
+  await guardianPage.getByRole("button", { name: "Forgot password?" }).click();
+  await guardianPage.getByLabel("Email", { exact: true }).fill(guardianEmail);
+  await guardianPage.getByRole("button", { name: "Send reset link" }).click();
+  const setup = await messageFor(guardianEmail, "reset");
+  await guardianPage.goto(setup.url);
+  await guardianPage.getByLabel("New password", { exact: true }).fill(newPassword);
+  await guardianPage.getByRole("button", { name: "Set new password" }).click();
+  await guardianPage.getByRole("heading", { name: "Welcome to MarketQuest" }).waitFor();
+  const guardianSession = await session(guardianPage);
+  assert.equal(guardianSession.user.id, guardianId);
+  const guardianToken = guardianSession.access_token;
+  const guardianState = (await request("state", guardianToken)).body.state;
+  assert.equal(guardianState.privateLearning, "guardian");
+  assert.equal(guardianState.wallet.available, 10000000);
+  assert.deepEqual(guardianState.groups, []);
+  assert.equal((await request("group", guardianToken, { action: "create", value: "Fixture" })).status, 403);
+  const privateProfile = {
+    name: "Explorer", adult: false, share: false, level: "Beginner",
+    goal: "Save", minutes: "10", reminder: "18:00", remind: false,
+    topics: "", assessment: "skip", avatar: "Compass",
+  };
+  assert.equal((await request("profile", guardianToken, {
+    ...privateProfile, adult: true, share: true,
+  })).status, 403);
+  assert.equal((await request("profile", guardianToken, privateProfile)).status, 200);
+  assert.equal((await request("daily", guardianToken)).body.result.source, "Offline curriculum studio");
+  await sql`update auth.users set raw_app_meta_data=raw_app_meta_data ||
+    ${sql.json({ marketquest_guardian_consent: { ...guardianConsent, revokedAt: now } })}
+    where id=${guardianId}`;
+  assert.equal((await request("state", guardianToken)).body.code, "admission_required");
+  await sql`delete from public.daily_sessions where owner=${guardianId}`;
+  const scheduler = await fetch(app + "/api/reminders", {
+    headers: { authorization: "Bearer " + process.env.CRON_SECRET },
+  });
+  assert.equal(scheduler.status, 200, "Local fixture scheduler still runs");
+  const [revokedPlans] = await sql`select count(*)::int as n from public.daily_sessions where owner=${guardianId}`;
+  assert.equal(revokedPlans.n, 0, "No scheduled practice after guardian consent withdrawal");
+  passed.push("guardian setup through email, private learning, consent withdrawal and scheduler exclusion");
 } finally {
   console.log(JSON.stringify({ passed, samples }, null, 2));
   await browser.close();

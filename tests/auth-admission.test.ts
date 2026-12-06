@@ -62,7 +62,7 @@ it("checks adult consent when an existing Auth user opens the workspace", async 
     await db.exec(`
       create role anon; create role authenticated; create role supabase_auth_admin;
       create schema auth;
-      create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+      create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_app_meta_data jsonb);
       create table public.profiles(id text primary key,onboarded integer,adult integer);
     `);
     await db.exec(await readFile(new URL("../supabase/operations/auth-admission.sql", import.meta.url), "utf8"));
@@ -77,11 +77,15 @@ it("checks adult consent when an existing Auth user opens the workspace", async 
     const { hasAdultAdmission } = await import("../lib/admission");
     await db.exec(`
       insert into marketquest_auth_private.admission_policy(privacy_notice_version) values('v1');
-      insert into auth.users values('${owner}', 'owner@example.test', now());
+      insert into auth.users(id,email,email_confirmed_at) values('${owner}', 'owner@example.test', now());
     `);
     await expect(hasAdultAdmission(tx, owner)).resolves.toBe(false);
     await db.exec("insert into marketquest_auth_private.approved_learners values('owner@example.test',now(),now(),'v1',null)");
     await expect(hasAdultAdmission(tx, owner)).resolves.toBe(true);
+    await expect(hasAdultAdmission(tx, owner, true)).resolves.toBe(false);
+    await db.exec(`insert into public.profiles values('${owner}',1,1)`);
+    await expect(hasAdultAdmission(tx, owner, true)).resolves.toBe(true);
+    await db.exec(`update auth.users set raw_app_meta_data='{"marketquest_guardian_consent":{}}'`);
     await expect(hasAdultAdmission(tx, owner, true)).resolves.toBe(false);
     await db.exec("update marketquest_auth_private.approved_learners set revoked_at=now()");
     await expect(hasAdultAdmission(tx, owner)).resolves.toBe(false);

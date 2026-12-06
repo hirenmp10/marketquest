@@ -57,10 +57,10 @@ export default function Profile({
                 zone,
                 quietFrom,
                 quietUntil,
-                emailRemind,
+                emailRemind: !s.privateLearning && emailRemind,
                 topics,
-                adult,
-                share,
+                adult: !s.privateLearning && adult,
+                share: !s.privateLearning && share,
                 assessment,
                 avatar,
               })
@@ -196,7 +196,7 @@ export default function Profile({
               />
             </label>
           </div>
-          {s.mode === "hosted" && (
+          {s.mode === "hosted" && !s.privateLearning && (
             <label className="check">
               <input
                 type="checkbox"
@@ -207,6 +207,13 @@ export default function Profile({
               Also send opted-in reminders by email when configured
             </label>
           )}
+          {s.privateLearning ? (
+            <p>
+              {s.privateLearning === "guardian"
+                ? "This guardian-managed workspace keeps learning and virtual trading private."
+                : "League sharing requires adult eligibility verified by the MarketQuest operator."}
+            </p>
+          ) : <>
           <label className="check">
             <input
               type="checkbox"
@@ -230,6 +237,7 @@ export default function Profile({
           {s.profile.share && !share ? (
             <p>Saving withdraws your membership and closes leagues you own.</p>
           ) : null}
+          </>}
           <button className="primary" disabled={busy}>
             <Save size={16} />
             Save profile

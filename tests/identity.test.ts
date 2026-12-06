@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { hostedId, isAdmin } from "../lib/identity";
+import { hostedAccount, isAdmin } from "../lib/identity";
 const auth = vi.hoisted(() => ({ getUser: vi.fn() }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth }) }));
 it("requires a verified hosted user and ignores guest cookies and claimed browser roles", async () => {
@@ -17,14 +17,14 @@ it("requires a verified hosted user and ignores guest cookies and claimed browse
           ...(token ? { authorization: "Bearer " + token } : {}),
         },
       });
-    await expect(hostedId(req())).rejects.toThrow("Sign in");
+    await expect(hostedAccount(req())).rejects.toThrow("Sign in");
     auth.getUser.mockResolvedValueOnce({ error: null, data: { user: null } });
-    await expect(hostedId(req("expired"))).rejects.toThrow("expired");
+    await expect(hostedAccount(req("expired"))).rejects.toThrow("expired");
     auth.getUser.mockResolvedValueOnce({
       error: { status: 503, name: "AuthRetryableFetchError" },
       data: { user: null },
     });
-    await expect(hostedId(req("try-later"))).rejects.toMatchObject({
+    await expect(hostedAccount(req("try-later"))).rejects.toMatchObject({
       status: 503,
     });
 
@@ -32,7 +32,7 @@ it("requires a verified hosted user and ignores guest cookies and claimed browse
       error: null,
       data: { user: { id: "learner-fixture" } },
     });
-    expect(await hostedId(req("verified-fixture"))).toBe("learner-fixture");
+    expect(await hostedAccount(req("verified-fixture"))).toEqual({ id: "learner-fixture", privateLearning: null });
     expect(auth.getUser).toHaveBeenCalledWith("verified-fixture");
     expect(isAdmin("learner-fixture")).toBe(false);
     expect(isAdmin("admin-fixture")).toBe(true);

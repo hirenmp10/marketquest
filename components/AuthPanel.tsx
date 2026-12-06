@@ -142,6 +142,9 @@ export default function AuthPanel({
   return (
     <>
       {!changePassword && <h1>{headings[action]}</h1>}
+      {action === "Create account" && (
+        <p>If you are under 18, ask a parent or legal guardian to arrange a private learning account through the MarketQuest operator.</p>
+      )}
       <form
         className="form"
         method="post"

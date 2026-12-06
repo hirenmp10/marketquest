@@ -20,8 +20,8 @@ export default function Friends() {
           <Shield />
           <h2>Choose what you share</h2>
           <p>
-            Private leagues are available to adults who opt in. Members see your
-            nickname and learning XP.
+            Private leagues are available to verified adults who opt in.
+            Members see your nickname and learning XP.
           </p>
           <button className="primary" data-tour-anchor="friends" onClick={() => go("profile")}>
             Set sharing preferences

@@ -5,8 +5,9 @@ import { aiConfiguration } from "./ai";
 import { createHash } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { dayIST, objectives } from "./curriculum";
-import { transaction, type Tx } from "./db";
+import { mode, transaction, type Tx } from "./db";
 import { assign, seed } from "./lessons";
+import { learningPrivacy } from "./privacy";
 export const timeZones = [
   "Asia/Kolkata",
   "Asia/Singapore",
@@ -93,13 +94,31 @@ export function emailProvider(): NotificationProvider | null {
 }
 export async function buildReminders(tx: Tx, date: Date) {
   await seed(tx);
-  const all = await tx.rows<{ id: string; adult: number; onboarded: number; preferences: string; has_learning: number | boolean }>(
-    "SELECT id,adult,onboarded,preferences,EXISTS(SELECT 1 FROM xp WHERE owner=profiles.id) AS has_learning FROM profiles",
+  const hosted = mode() === "hosted";
+  const all = await tx.rows<{
+    id: string;
+    adult: number;
+    onboarded: number;
+    preferences: string;
+    has_learning: number | boolean;
+    auth_metadata?: Record<string, unknown>;
+  }>(
+    `SELECT p.id,p.adult,p.onboarded,p.preferences,
+      EXISTS(SELECT 1 FROM xp WHERE owner=p.id) AS has_learning
+      ${hosted ? ", u.raw_app_meta_data AS auth_metadata" : ""}
+      FROM profiles p
+      ${hosted ? "JOIN auth.users u ON u.id::text=p.id" : ""}`,
   );
+  const privacyByOwner = new Map(all.map((p) => [
+    p.id,
+    learningPrivacy(p.auth_metadata ?? {}, hosted ? process.env.NEXT_PUBLIC_SUPABASE_URL : undefined, date.getTime()),
+  ]));
   for (const { owner } of await tx.rows<{ owner: string }>(
     "SELECT DISTINCT owner FROM orders WHERE status='pending'",
-  ))
+  )) {
+    if (hosted && (!privacyByOwner.has(owner) || privacyByOwner.get(owner) === "suspended")) continue;
     await settle(tx, owner, Math.floor(date.getTime() / 60000));
+  }
   let created = 0,
     prepared = 0;
   const candidates: { owner: string; day: string; attempted: string }[] = [];
@@ -110,6 +129,8 @@ export async function buildReminders(tx: Tx, date: Date) {
     day: string;
   }[] = [];
   for (const p of all) {
+    const privateLearning = privacyByOwner.get(p.id);
+    if (privateLearning === "suspended") continue;
     const prefs = JSON.parse(p.preferences) as Preferences & { onboarding?: string };
     const tour = readOnboarding(prefs.onboarding);
     if (!p.onboarded && !p.has_learning && tour?.status !== "complete" && tour?.status !== "skipped") continue;
@@ -117,7 +138,7 @@ export async function buildReminders(tx: Tx, date: Date) {
     const session = await ensureDaily(tx, p.id, day, prefs);
     if (session.prepared) prepared++;
     if (
-      p.adult && p.onboarded && aiConfiguration().tier === "paid" &&
+      !privateLearning && p.adult && p.onboarded && aiConfiguration().tier === "paid" &&
       !session.opened &&
       !session.result &&
       JSON.parse(session.plan).source === "Offline curriculum studio"
@@ -172,7 +193,7 @@ export async function buildReminders(tx: Tx, date: Date) {
         );
       }
     }
-    if (p.adult && prefs.emailRemind) {
+    if (!privateLearning && p.adult && prefs.emailRemind) {
       const key = createHash("sha256")
         .update(p.id + "/" + day)
         .digest("hex");

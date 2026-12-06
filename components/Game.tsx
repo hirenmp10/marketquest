@@ -57,6 +57,7 @@ const loadAcademy = () => import("./Academy");
 const loadExchange = () => import("./Exchange");
 const loadMore = () => import("./More");
 const Help = lazy(() => import("./Help"));
+const PrivacyNotice = lazy(() => import("./PrivacyNotice"));
 const Onboarding = lazy(() => import("./Onboarding"));
 const Academy = lazy(loadAcademy),
   Exchange = lazy(loadExchange),
@@ -472,8 +473,13 @@ export default function Game({
       </main>
     );
   }
-  if (hosted && hasAuthConfig && !s && initial === "help") {
-    return <main id="main" className="public-guide"><Link href="/">Back to sign in</Link><Suspense><Help /></Suspense></main>;
+  if (hosted && hasAuthConfig && !s && (initial === "help" || initial === "legal")) {
+    return (
+      <main id="main" className="public-guide">
+        <Link href="/">Back to sign in</Link>
+        <Suspense>{initial === "help" ? <Help /> : <PrivacyNotice />}</Suspense>
+      </main>
+    );
   }
   if (hosted && hasAuthConfig && !s) {
     return (
@@ -522,7 +528,10 @@ export default function Game({
               </p>
             )}
           </div>
-          <Link className="quiet" href="/help">Help & User Guide</Link>
+          <div className="signin-actions">
+            <Link className="quiet" href="/help">Help & User Guide</Link>
+            <Link className="quiet" href="/legal">Terms &amp; privacy</Link>
+          </div>
           {!standalone && <InstallGuide standalone={false} install={installPrompt ? installApp : undefined} />}
           {toast && <p role="status">{toast}</p>}
           {!signInRequired && error && (

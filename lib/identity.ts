@@ -4,10 +4,10 @@ import { checkPreviewRequest, PreviewKeyRequired } from "./preview";
 import { DomainError, mode, transaction, type Tx } from "./db";
 import { hasAdultAdmission } from "./admission";
 import { firstOnboarding } from "./onboarding";
+import { learningPrivacy, productionSupabase, type PrivateLearning } from "./privacy";
 import type { NextRequest } from "next/server";
 export const digest = (s: string) =>
   createHash("sha256").update(s).digest("hex");
-const productionSupabase = "https://vzdjnezimyxueawurdbc.supabase.co";
 
 export class ProductionAdmissionRequired extends DomainError {
   constructor(message: string) {
@@ -28,7 +28,10 @@ function verifiedOAuthSession(token: string, metadata: Record<string, unknown>) 
     (Array.isArray(metadata.providers) && metadata.providers.includes("google"));
 }
 
-export async function hostedId(req: NextRequest) {
+export async function hostedAccount(req: NextRequest): Promise<{
+  id: string;
+  privateLearning: PrivateLearning;
+} | null> {
   const access = mode();
   if (access === "preview") {
     checkPreviewRequest(req.headers);
@@ -67,15 +70,20 @@ export async function hostedId(req: NextRequest) {
     );
   if (error || !data.user)
     throw new DomainError("Your session expired. Sign in again.", 401);
-  if (url.trim() === productionSupabase) {
+  const production = url.trim() === productionSupabase;
+  const metadata = data.user.app_metadata ?? {};
+  if (production) {
     if (process.env.NEXT_PUBLIC_GOOGLE_ENABLED === "true") {
       const admitted = await transaction((tx) => hasAdultAdmission(tx, data.user.id)).catch(() => false);
       if (!admitted) throw new ProductionAdmissionRequired("This workspace requires an approved invitation.");
-    } else if (verifiedOAuthSession(token, data.user.app_metadata)) {
+    } else if (verifiedOAuthSession(token, metadata)) {
       throw new ProductionAdmissionRequired("Google sign-in is unavailable. Use email and password.");
     }
   }
-  return data.user.id;
+  const privateLearning = learningPrivacy(metadata, url);
+  if (privateLearning === "suspended")
+    throw new ProductionAdmissionRequired("This workspace requires current consent from its parent or legal guardian.");
+  return { id: data.user.id, privateLearning };
 }
 export async function identify(
   tx: Tx,

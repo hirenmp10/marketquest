@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { transaction, DomainError, mode, type Tx } from "@/lib/db";
 import { previewKeyMatches, PreviewKeyRequired } from "@/lib/preview";
-import { hostedId, identify, ProductionAdmissionRequired, rate } from "@/lib/identity";
+import { hostedAccount, identify, ProductionAdmissionRequired, rate } from "@/lib/identity";
 import { assign, answer, seed } from "@/lib/lessons";
 import { orderInput, place, cancel } from "@/lib/trading";
 import { companies } from "@/lib/market";
@@ -29,6 +29,7 @@ import { groupAction, leaveMembership } from "@/lib/social";
 import { prepareDraft, mentorReply, adaptiveMentor, geminiPilotStatus } from "@/lib/ai";
 import { geminiPilotConsent } from "@/lib/gemini-pilot";
 import { calculators, calculate, expenseCategories } from "@/lib/finance";
+import type { PrivateLearning } from "@/lib/privacy";
 export const runtime = "nodejs";
 const short = z.string().trim().min(1).max(80),
   symbol = z.enum(companies.map((c) => c.symbol));
@@ -55,7 +56,9 @@ const profile = z.object({
   assessment: z.enum(["essentials", "borrow", "skip"]),
   avatar: z.enum(explorerAvatars),
 });
-async function action(tx: Tx, id: string, op: string, data: unknown) {
+async function action(tx: Tx, id: string, op: string, data: unknown, privateLearning: PrivateLearning) {
+  if (privateLearning && ["group", "groupTask", "removeMember"].includes(op))
+    throw new DomainError("Learning leagues require verified adult eligibility.", 403);
   switch (op) {
     case "gradeDaily": {
       const v = z
@@ -98,6 +101,8 @@ async function action(tx: Tx, id: string, op: string, data: unknown) {
     }
     case "profile": {
       const p = profile.parse(data);
+      if (privateLearning && (p.adult || p.share || p.emailRemind))
+        throw new DomainError("This workspace is limited to private learning.", 403);
       if (avatarXp[p.avatar]) {
         const [earned] = await tx.rows<{ xp: number }>(
           "SELECT COALESCE(SUM(amount),0) AS xp FROM xp WHERE owner=?",
@@ -367,7 +372,9 @@ export async function POST(req: NextRequest) {
         resultOnly: z.boolean().optional(),
       })
       .parse(await readCommand(req));
-    const verified = await hostedId(req);
+    const account = await hostedAccount(req);
+    const verified = account?.id ?? null;
+    const privateLearning = account?.privateLearning ?? null;
     const preview = mode() === "preview";
     const canStart =
       op === "state" &&
@@ -382,7 +389,7 @@ export async function POST(req: NextRequest) {
       );
       await seed(tx);
       await rate(tx, "cmd/" + actor.id, 160);
-      return { ...actor, initialState: op === "state" ? await snapshot(tx, actor.id) : null };
+      return { ...actor, initialState: op === "state" ? await snapshot(tx, actor.id, privateLearning) : null };
     });
     if (op === "delete" && verified && data === "DELETE") {
       const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -402,7 +409,7 @@ export async function POST(req: NextRequest) {
       (op === "delete" && verified && data === "DELETE") ||
       (op !== "mentor" && independentGameResults.has(op))
         ? null
-        : await transaction((tx) => action(tx, id, op, data));
+        : await transaction((tx) => action(tx, id, op, data, privateLearning));
     if (op === "daily") {
       const consent = z.object({ cloudConsent: z.literal(geminiPilotConsent).optional() }).optional().parse(data ?? undefined);
       result = await prepareDaily(id, undefined, true, consent?.cloudConsent === geminiPilotConsent);
@@ -456,7 +463,7 @@ export async function POST(req: NextRequest) {
     const state =
       op === "delete" || (resultOnly && independentGameResults.has(op))
         ? null
-        : initialState ?? await transaction((tx) => snapshot(tx, id));
+        : initialState ?? await transaction((tx) => snapshot(tx, id, privateLearning));
     const res = NextResponse.json(
       { result, state },
       { headers: { "Cache-Control": "private, no-store" } },
