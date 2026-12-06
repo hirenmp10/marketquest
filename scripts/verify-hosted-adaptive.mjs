@@ -64,7 +64,11 @@ async function verify() {
         origin,
         ...(token ? { authorization: "Bearer " + token } : {}),
       },
-      body: JSON.stringify({ op, data }),
+      body: JSON.stringify({
+        op,
+        data,
+        resultOnly: op === "mentor" || op === "daily",
+      }),
       signal: AbortSignal.timeout(25_000),
     });
     assert.equal(response.status, status, op + " HTTP status");
@@ -259,6 +263,7 @@ async function verify() {
         await command("mentor", secondToken, {
           question: "How does compound interest work?",
           style: "With Indian examples",
+          context: false,
         })
       ).result.source,
       /^Offline/,
