@@ -194,7 +194,7 @@ async function verify() {
       side: "buy",
       kind: "market",
       qty: 2,
-      cap: 100000000,
+      cap: 0,
       requestId: randomUUID(),
       tick: ready.tick,
     });
