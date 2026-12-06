@@ -93,8 +93,8 @@ export function emailProvider(): NotificationProvider | null {
 }
 export async function buildReminders(tx: Tx, date: Date) {
   await seed(tx);
-  const all = await tx.rows<{ id: string; adult: number; onboarded: number; preferences: string }>(
-    "SELECT id,adult,onboarded,preferences FROM profiles",
+  const all = await tx.rows<{ id: string; adult: number; onboarded: number; preferences: string; has_learning: number | boolean }>(
+    "SELECT id,adult,onboarded,preferences,EXISTS(SELECT 1 FROM xp WHERE owner=profiles.id) AS has_learning FROM profiles",
   );
   for (const { owner } of await tx.rows<{ owner: string }>(
     "SELECT DISTINCT owner FROM orders WHERE status='pending'",
@@ -112,7 +112,7 @@ export async function buildReminders(tx: Tx, date: Date) {
   for (const p of all) {
     const prefs = JSON.parse(p.preferences) as Preferences & { onboarding?: string };
     const tour = readOnboarding(prefs.onboarding);
-    if (!p.onboarded && tour?.status !== "complete" && tour?.status !== "skipped") continue;
+    if (!p.onboarded && !p.has_learning && tour?.status !== "complete" && tour?.status !== "skipped") continue;
     const { due, day } = reminderWindow(prefs, date);
     const session = await ensureDaily(tx, p.id, day, prefs);
     if (session.prepared) prepared++;

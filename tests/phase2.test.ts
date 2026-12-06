@@ -154,3 +154,24 @@ it("uses missed practice in the next plan and schedules learners who completed t
   expect(tomorrow.review).toBe("1-1");
   expect(tomorrow.questions[0].prompt).not.toBe(plan.questions[0].prompt);
 });
+
+it("prepares lessons for returning learners without changing their onboarding preferences", async () => {
+  const [returning, untouched] = await transaction(async (tx) => {
+    const [a, b] = await Promise.all([identify(tx, null, undefined, true), identify(tx, null, undefined, true)]);
+    await tx.run("INSERT INTO xp VALUES(?,?,?,?)", [a.id, "lesson/1-1", 40, "2026-12-08"]);
+    return [a.id, b.id];
+  });
+  const scheduled = new Date("2026-12-10T13:00:00Z");
+  expect((await runSchedule(scheduled, null)).failed).toBe(0);
+  const { rows, profile } = await transaction(async (tx) => ({
+    rows: await tx.rows<{ owner: string; plan: string }>(
+      "SELECT owner,plan FROM daily_sessions WHERE day=? AND owner IN (?,?)",
+      ["2026-12-10", returning, untouched],
+    ),
+    profile: (await tx.rows("SELECT onboarded,preferences FROM profiles WHERE id=?", [returning]))[0],
+  }));
+  expect(rows.map((row) => row.owner)).toEqual([returning]);
+  expect(JSON.parse(rows[0].plan).objective).toBe("1-2");
+  expect(profile).toMatchObject({ onboarded: 0, preferences: "{}" });
+  expect((await runSchedule(scheduled, null)).prepared).toBe(0);
+});

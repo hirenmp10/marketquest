@@ -10,6 +10,8 @@ projects, domains, OAuth clients, and secrets separate.
 - All 61 Academy objectives have their own worked example. Variable-allowance
   questions assess planning for lower months. The business lesson distinguishes
   gross profit from gross margin.
+- The scheduler prepares daily practice for returning learners with saved XP even
+  if their original profile predates the welcome tour. It preserves their preferences.
 - The savings and credit calculators return zero months for a completed goal
   or cleared balance. They check for an insufficient payment while money is owed.
 - Market chart prices stay readable on narrow screens. The sign-in form keeps
@@ -25,7 +27,7 @@ progress, trade settlement, wallets, or account IDs.
 
 ## Test evidence
 
-- Lint, type checks, 60 unit and integration tests, a production build, and
+- Lint, type checks, 61 unit and integration tests, a production build, and
   18 Chromium browser scenarios passed locally. Browser coverage includes
   desktop and mobile navigation, lessons and assessments, quiz grading and
   reward replay, mentor fallback, virtual buys and sells, limit orders,
@@ -41,7 +43,9 @@ progress, trade settlement, wallets, or account IDs.
   13. Actual OS installation and sessions on physical phones remain untested.
 - The pilot automatically ran on December 5, 2026 at 19:09:29 IST. It added
   zero duplicate plans after the earlier manual check prepared four. Production
-  automatically ran at 19:23:23 IST and reported zero new plans. Both checks
+  automatically ran at 19:23:23 IST. Its returning learner had saved XP but lacked
+  the old onboarding flag, so that run reported zero new plans. The release
+  candidate corrects the eligibility check and has a regression test. Both checks
   used the clock-specific job record. Neither had a matching error record.
 - The isolated adult pilot previously passed real Gemini generation, verified
   key binding, consent and revocation, quota tracking, cache reuse, and
