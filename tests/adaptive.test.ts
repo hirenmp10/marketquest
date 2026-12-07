@@ -230,7 +230,7 @@ it("awards no XP for perfect placement retakes or concurrent submissions", async
       tx.rows("SELECT event,amount FROM xp WHERE owner=?", [owner]),
     ),
   ).toEqual([{ event: "lesson/1-1", amount: 40 }]);
-  expect((await objectiveMastery(owner, "1-3")).score).toBeLessThanOrEqual(2);
+  expect((await objectiveMastery(owner, "1-3")).score).toBe(1);
 });
 
 it("advances mastery over several weeks and schedules earned review intervals", async () => {

@@ -10,11 +10,6 @@ const exercises: Record<string, Exercise> = {
     value: a - b - a / 5,
     reason: `Set aside ₹${a / 5} first. Subtract that reserve and the essentials from ₹${a}.`,
   }),
-  "2-4": (a) => ({
-    prompt: `A fictional deposit of ₹${a * 2} grows by 10% each year for two years, with gains left in the account. What is the balance after year two?`,
-    value: 242 * (a / 100),
-    reason: `The first balance is ₹${22 * (a / 10)}. Apply the second 10% to that balance, including the first year's interest.`,
-  }),
   "3-3": (a, b) => ({
     prompt: `A simulated fixed deposit starts with ₹${a}. Its gross interest is ₹${b}, but leaving before maturity costs 25% of that interest. What is the amount returned now?`,
     value: a + (3 * b) / 4,

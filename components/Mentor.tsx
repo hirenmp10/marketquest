@@ -55,9 +55,8 @@ export default function Mentor() {
     text: string,
     action?: string,
     target = topics,
-    override?: LessonLevel,
   ) {
-    const level = override ?? (difficulty === "Adaptive" ? undefined : difficulty);
+    const level = !action && difficulty !== "Adaptive" ? difficulty : undefined;
     const result = cloudConsent && quota && !action
       ? await cmd<Reply>("mentor", {
           question: text, style: "Beginner", context: false, cloudConsent: geminiPilotConsent,
@@ -67,6 +66,7 @@ export default function Mentor() {
           action,
           topics: target,
           level,
+          contextLevel: latest?.level,
           learning,
           portfolio,
           previous: [...turns].reverse().find((turn) => turn.reply.practice)?.reply.practice?.id,
@@ -159,17 +159,17 @@ export default function Mentor() {
         {latest?.title && topics.length > 0 && (!latest.practice || feedback) && (
           <div className="lesson-adapt" aria-label="Coaching actions">
             {[
-              ["Explain more simply", "simpler", "Foundation"],
+              ["Explain more simply", "simpler"],
               ["Show another example", "example"],
               ["Explain the calculation", "calculation"],
               [feedback ? "Practise independently" : "Quiz me", "practice"],
-              ["Give me a harder question", "harder", "Expert"],
+              [latest.level === "Expert" ? "Try another Expert case" : "Give me a harder question", "harder"],
               ...(topics.length > 1 ? [["Compare these concepts", "compare"]] : []),
-            ].map(([label, action, level]) => (
+            ].map(([label, action]) => (
               <button type="button" key={action} className="secondary" disabled={busy}
                 onClick={() => {
                   if (action === "calculation" && feedback) setShowReason(true);
-                  else void ask(label, action, topics, level as LessonLevel | undefined);
+                  else void ask(label, action);
                 }}>
                 {label}
               </button>

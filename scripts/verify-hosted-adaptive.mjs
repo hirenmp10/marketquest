@@ -132,18 +132,25 @@ async function verify() {
     return { id, token: await signIn(), signIn, metadata };
   }
 
-  async function grade(owner, world) {
+  async function grade(owner, world, alternateToken) {
     const { result: exam } = await command("assessment", owner.token, world);
     assert.ok(exam.questions.every((q) => !("correct" in q)));
     const [stored] = await sql`
       select questions from assessments where owner=${owner.id} and id=${exam.id}
     `;
     const picks = JSON.parse(stored.questions).map(({ correct }) => correct);
-    const submitted = await command("grade", owner.token, {
-      id: exam.id,
-      picks,
-    });
-    return { ...submitted, id: exam.id, picks };
+    const data = { id: exam.id, picks };
+    const tokens = [owner.token];
+    if (alternateToken) tokens.push(alternateToken);
+    const [submitted, concurrent] = await Promise.all(
+      tokens.map((token) => command("grade", token, data)),
+    );
+    if (concurrent) {
+      assert.deepEqual(concurrent.result, submitted.result);
+      assert.equal(concurrent.state.xp, submitted.state.xp);
+      assert.deepEqual(concurrent.state.mastery, submitted.state.mastery);
+    }
+    return { ...submitted, ...data };
   }
 
   try {
@@ -210,8 +217,10 @@ async function verify() {
     assert.equal(existing.orders[0].status, "filled");
     assert.equal(existing.wallet.holdings[0].qty, 2);
 
+    const secondToken = await guard.signIn();
+    assert.notEqual(secondToken, guard.token);
     for (let i = 0; i < 3; i++) {
-      const placement = await grade(guard, 0);
+      const placement = await grade(guard, 0, secondToken);
       assert.equal(placement.result.score, 7);
       assert.equal(placement.result.rewards, 0);
       const replay = await command("grade", guard.token, {
@@ -220,24 +229,34 @@ async function verify() {
       });
       assert.deepEqual(replay.result, placement.result);
       assert.equal(replay.state.xp, existing.xp);
+      assert.equal(placement.state.mastery.find((item) => item.objective === "1-3").score, 1);
     }
-    const checked = await grade(guard, 5);
+    const checked = await grade(guard, 5, secondToken);
     assert.equal(checked.result.score, 10);
+    assert.equal(checked.state.xp - existing.xp, checked.result.rewards);
     assert.equal(
       checked.state.mastery.find((item) => item.objective === "5-5").score,
       3,
     );
-    assert.equal((await grade(guard, 5)).result.rewards, 0);
+    const retake = await grade(guard, 5);
+    assert.equal(retake.result.rewards, 0);
+    assert.equal(retake.state.mastery.find((item) => item.objective === "5-5").score, 3);
     const { result: expert } = await command("lesson", guard.token, {
       objective: "5-5",
       level: "Expert",
     });
     const [lesson] = await sql`select body from lessons where id=${expert.id}`;
-    await command("answer", guard.token, {
-      id: expert.id,
-      choice: JSON.parse(lesson.body).correct,
-    });
-    const secondToken = await guard.signIn();
+    const expertAnswer = { id: expert.id, choice: JSON.parse(lesson.body).correct };
+    const submissions = await Promise.all([guard.token, secondToken].map((token) =>
+      command("answer", token, expertAnswer),
+    ));
+    const priorAttempts = retake.state.mastery.find((item) => item.objective === "5-5").attempts;
+    for (const submission of submissions) {
+      const mastery = submission.state.mastery.find((item) => item.objective === "5-5");
+      assert.equal(mastery.score, 4);
+      assert.equal(mastery.attempts, priorAttempts + 1);
+    }
+    assert.equal(submissions.reduce((xp, submission) => xp + submission.result.earned, 0), 40);
     assert.equal(
       (await command("lesson", secondToken, "5-5")).result.difficulty,
       "Expert",
@@ -265,6 +284,11 @@ async function verify() {
       });
       assert.deepEqual(unrelated.topics, []);
       assert.match(unrelated.text, /outside the reviewed curriculum/);
+      const { result: compound } = await command("coach", secondToken, {
+        question: "Calculate compound interest on ₹10,000 at 10% annually over two years",
+      });
+      assert.match(compound.text, /Interest earned: .*₹2,100\.00/);
+      assert.match(compound.text, /Ending balance .*₹12,100\.00/);
       console.log("Hosted Finance Coach verified Expert and Foundation explanations, the exact review origin, and uncertain-topic handling.");
     }
     const { result: advancedPlan } = await command("daily", secondToken);
@@ -278,6 +302,26 @@ async function verify() {
       (await command("daily", guard.token)).result,
       advancedPlan,
     );
+    if (process.env.MQ_ISOLATED_REVIEW === "true") {
+      const { result: missed } = await command("coach", secondToken, {
+        action: "practice", topics: ["5-5"], level: "Expert", previous: expert.id,
+      });
+      const [question] = await sql`select body from lessons where id=${missed.practice.id}`;
+      const miss = { id: missed.practice.id, choice: (JSON.parse(question.body).correct + 1) % 3 };
+      const misses = await Promise.all([guard.token, secondToken].map((token) =>
+        command("coachAnswer", token, miss),
+      ));
+      for (const attempt of misses) {
+        assert.equal(attempt.result.ok, false);
+        const mastery = attempt.state.mastery.find((item) => item.objective === "5-5");
+        assert.equal(mastery.score, 4);
+        assert.equal(mastery.attempts, priorAttempts + 2);
+      }
+      const { result: revision } = await command("coach", secondToken, { action: "revision", learning: true });
+      assert.deepEqual(revision.topics, ["5-5"]);
+      assert.match(revision.text, /recent answer/);
+      console.log("Hosted acceptance passed for independent sessions, once-only mastery and XP, Expert revision, and exact INR feedback.");
+    }
     assert.match(
       (
         await command("mentor", secondToken, {

@@ -99,11 +99,16 @@ export async function gradeAssessment(
     const independent = correct.filter((item) => item.fresh);
     if (independent.length) await recordEvidence(tx, owner, topic, {
       correct: true,
-      level: independent.at(-1)!.level,
+      // Placement establishes a starting point. World tests can establish Mastery,
+      // while Expert requires a separate, unassisted Expert exercise.
+      level: row.world === 0 ? "Foundation" : independent.at(-1)!.level === "Expert"
+        ? "Mastery"
+        : independent.at(-1)!.level,
       demonstrated: results.length >= 2 && independent.length === results.length,
     });
     if (correct.length < results.length) await recordEvidence(tx, owner, topic, {
       correct: false, level: "Foundation",
+      repeated: !results.some((item) => !item.correct && item.fresh),
     });
   }
   if (passed && row.world !== 0) {

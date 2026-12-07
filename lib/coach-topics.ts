@@ -12,7 +12,7 @@ export const topicAliases = [
     "saving habit|save regularly",
     "emergency fund|cash buffer|rainy day fund",
     "simple interest|simple intrest",
-    "compound interest|compounding|cagr|compound annual growth rate",
+    "compound interest|compounding|compounded|cagr|compound annual growth rate",
     "inflation|purchasing power|real return|time value of money",
   ],
   [

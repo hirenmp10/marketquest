@@ -6,6 +6,13 @@ The [V1.2 review](quality/v1.2/REVIEW.md) records the route inventory,
 before and after captures, measured behavioral checks, financial tests,
 and rollout and rollback plan. Production promotion awaits owner review.
 
+The acceptance update checks that Coach explanations introduce the concept
+before the example, separates interest from the ending balance, and adds
+compound-interest exercises that progress from a single calculation to
+weighing fees and new deposits. Retaking placement cannot raise a topic
+beyond Practice or award XP. The release candidate requires the browser and
+hosted database checks plus the owner's physical Android check before promotion.
+
 ## V1.1 adaptive learning
 
 The optional seven-question placement check and paired world assessments use

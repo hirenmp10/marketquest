@@ -253,7 +253,7 @@ test("install action only appears when the browser offers installation", async (
   await expect(page.getByText("Running as an installed app")).toHaveCount(0);
 });
 
-test("coach carries an Academy topic through an expert question and exact corrective feedback", async ({ page }) => {
+test("coach keeps an Academy topic while raising difficulty and explaining mistakes", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/learn");
   await page.getByRole("button", { name: /Savings Village/ }).click();
@@ -262,21 +262,32 @@ test("coach carries an Academy topic through an expert question and exact correc
   await page.getByRole("button", { name: "Continue from Compound interest" }).click();
   await expect(page.getByRole("region", { name: "Conversation" })).toContainText("Compound interest · Foundation");
   await page.getByRole("button", { name: "Give me a harder question" }).click();
-  const quiz = page.getByRole("group").filter({ hasText: /A fictional deposit/ });
+  const quiz = page.locator(".coach-practice fieldset");
   const scenario = await quiz.locator("legend").innerText();
+  expect(scenario).toMatch(/first year\?$/);
   const principal = Number(scenario.match(/₹(\d+)/)?.[1]);
-  const correct = Math.round(principal * 1.21);
-  const wrong = quiz.locator("label").filter({ hasNotText: String(correct) }).first();
+  const correct = principal / 10;
+  const wrong = quiz.locator("label").filter({ hasText: String(principal + correct) });
   const chosen = (await wrong.innerText()).trim();
   await wrong.getByRole("radio").check();
   await page.getByRole("button", { name: "Check practice answer" }).click();
   await expect(page.locator(".coach-practice")).toContainText("You chose " + chosen);
   await expect(page.locator(".coach-practice")).toContainText(String(correct));
   await page.getByRole("button", { name: "Why is my answer wrong?" }).click();
-  await expect(page.locator(".coach-practice")).toContainText("second 10%");
+  await expect(page.locator(".coach-practice")).toContainText("You found the balance");
   await page.getByRole("button", { name: "Practise independently" }).click();
   const followUp = page.locator(".coach-practice legend");
   await expect(followUp).toBeVisible();
   await expect(followUp).not.toHaveText(scenario);
+  for (const [level, prompt] of [
+    ["Mastery", /year two alone\?$/],
+    ["Expert", /excluding the money added|after its fee/],
+  ] as const) {
+    await quiz.getByRole("radio").first().check();
+    await page.getByRole("button", { name: "Check practice answer" }).click();
+    await page.getByRole("button", { name: "Give me a harder question" }).click();
+    await expect(page.getByRole("region", { name: "Conversation" })).toContainText("Compound interest · " + level);
+    await expect(followUp).toHaveText(prompt);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });

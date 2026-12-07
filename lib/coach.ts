@@ -8,7 +8,7 @@ import {
 import { calculators, calculate } from "./finance";
 import { DomainError, type Tx } from "./db";
 import { lessonLevels, levelForScore, type Mastery } from "./learning";
-import { answer, assign, createLesson, lessonSchema } from "./lessons";
+import { answer, assign, createLesson, lessonSchema, practiceCorrection } from "./lessons";
 
 export const coachActions = [
   "explain",
@@ -26,6 +26,7 @@ export const coachQuestion = z.object({
   action: z.enum(coachActions).optional(),
   topics: z.array(objectiveId).max(3).default([]),
   level: z.enum(lessonLevels).optional(),
+  contextLevel: z.enum(lessonLevels).optional(),
   learning: z.boolean().default(false),
   portfolio: z.boolean().default(false),
   previous: z.string().max(32).optional(),
@@ -122,20 +123,26 @@ export function matchCoachTopics(question: string) {
 }
 
 const isFollowUp = (text: string) =>
-  /^(?:can you |could you |please |so )?(?:why\s+(?:is|does|would)\s+(?:that|it|this)\b|what about\s+(?:that|it|this)\b|how does (?:that|it|this)\b|how (?:do|would) you calculate (?:that|it|this)\b|(?:show|give) (?:me )?another (?:worked )?example\b|explain (?:that|it|this|both|them)\b|compare (?:those|these|them|both)\b|more simply\b|quiz me\b|(?:a |give me a )?harder (?:one|question)\b)/i.test(
+  /^(?:can you |could you |please |so )?(?:why\s+(?:is|does|would)\s+(?:that|it|this)\b|what about\s+(?:that|it|this)\b|how does (?:that|it|this)\b|how (?:do|would) you calculate (?:that|it|this)\b|(?:show|give) (?:me )?another (?:worked )?example\b|explain (?:that|it|this|both|them)\b|compare (?:those|these|them|both)\b|more simply\b|quiz me\b|(?:(?:show|give) me (?:an? )?|an? )?(?:harder|advanced|expert) (?:one|question|exercise)\b)/i.test(
     text,
   );
 const chosenIntention = (question: string): Input["action"] => {
   if (/\b(?:vs\.?|versus|differ(?:ence|s)?|compare)\b/i.test(question))
     return "compare";
+  if (/\b(?:expert|advanced|harder)\b.*\b(?:quiz|question|exercise|problem|challenge)\b/i.test(question))
+    return "harder";
+  if (/\b(?:simpler|simply|simplify|plain english)\b/i.test(question))
+    return "simpler";
+  if (/\b(?:explain|how does)\b/i.test(question) && /\b(?:example|illustration)\b/i.test(question))
+    return "example";
+  if (/\d/.test(question) && /\bwhat (?:is|will|would) (?:the |my )?(?:interest|balance|ending|total|amount|emi|monthly payment)\b/i.test(question))
+    return "calculation";
   if (
     /\b(?:calculate|calculation|how much|worked|step by step|cagr)\b/i.test(
       question,
     )
   )
     return "calculation";
-  if (/\b(?:simpler|simply|simplify|plain english)\b/i.test(question))
-    return "simpler";
   if (/\b(?:example|illustration)\b/i.test(question)) return "example";
   if (/\b(?:expert|advanced|harder)\b/i.test(question)) return "harder";
   if (/\b(?:quiz|practice|practise|exercise|test me)\b/i.test(question))
@@ -154,17 +161,24 @@ const rupees = (n: number) =>
     maximumFractionDigits: 2,
   }).format(n);
 
+const currencyPattern = "(?:₹|\\brs\\.?\\s*|\\binr\\s*)\\s*(-?[\\d,]+(?:\\.\\d+)?)";
+const currencyAmounts = (question: string) =>
+  [...question.matchAll(new RegExp(currencyPattern, "gi"))]
+    .map((match) => Number(match[1].replaceAll(",", "")));
+const durationWords = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const durationPattern = new RegExp(`(-?\\d+(?:\\.\\d+)?|\\b(?:${durationWords.join("|")}))\\s*(years?|yrs?|months?)\\b`, "gi");
+const durationNumber = (value?: string) => value &&
+  (Number(value) || durationWords.indexOf(value.toLowerCase()) + 1);
+
 function worked(topic: Topic, question: string, variant: number) {
-  const currency = [
-    ...question.matchAll(/(?:₹|\brs\.?\s*|\binr\s*)\s*([\d,]+(?:\.\d+)?)/gi),
-  ].map((m) => Number(m[1].replaceAll(",", "")));
+  const currency = currencyAmounts(question);
   const rate = [...question.matchAll(/(-?[\d.]+)\s*%/g)].map((m) =>
     Number(m[1]),
   );
-  const time = [...question.matchAll(/([\d.]+)\s*(years?|yrs?|months?)\b/gi)];
+  const time = [...question.matchAll(durationPattern)];
   const explicit = /\d/.test(question);
   if (/\b(?:cagr|compound annual growth rate)\b/i.test(question)) {
-    const years = explicit ? Number(time[0]?.[1]) : 2;
+    const years = explicit ? Number(durationNumber(time[0]?.[1])) : 2;
     const [start, end] = explicit ? currency : [10000, 12100];
     if (
       explicit &&
@@ -202,14 +216,26 @@ function worked(topic: Topic, question: string, variant: number) {
       : createLesson(topic.id, variant, 0).example;
 
   const isEMI = calculatorName === "EMI calculator";
-  const principal = explicit ? currency[0] : 10000 + (variant % 4) * 1000;
+  const feeName = "(?:one[- ]time |upfront )?(?:processing )?fee";
+  const feeText = question.match(new RegExp(`\\b${feeName}(?: of| is|:)?\\s*${currencyPattern}|${currencyPattern}\\s*${feeName}\\b`, "i"));
+  const fee = feeText ? Number((feeText[1] ?? feeText[2]).replaceAll(",", "")) : 0;
+  const mentionsFees = /\b(?:fees?|charges?)\b/i.test(question);
+  const excludesFees = /\b(?:no|ignore|without|exclude|excluding|before)\s+(?:any\s+)?(?:fees?|charges?)\b/i.test(question);
+  if (mentionsFees && !excludesFees && (!isEMI || !feeText || fee < 0 || fee > 1e9 ||
+      /\b(?:financed|added to the loan|rolled into|per month|monthly fees?|every month|deducted|at (?:the )?end)\b/i.test(question))) {
+    return isEMI
+      ? "I can include one fee paid separately at the start. Provide the fee in rupees and say if it is added to the loan or paid separately."
+      : "I can calculate the gross result before fees or taxes. The net result depends on the amount and when a fee is charged.";
+  }
+  const amounts = feeText && isEMI ? currencyAmounts(question.replace(feeText[0], "")) : currency;
+  const principal = explicit ? amounts[0] : 10000 + (variant % 4) * 1000;
   const annual = explicit ? rate[0] : 6;
-  const duration = explicit ? Number(time[0]?.[1]) : isEMI ? 12 : 2;
+  const duration = explicit ? Number(durationNumber(time[0]?.[1])) : isEMI ? 12 : 2;
   const yearUnit = /^(year|yr)/i.test(time[0]?.[2]);
   const monthUnit = /^month/i.test(time[0]?.[2]);
   if (
     explicit &&
-    (currency.length !== 1 ||
+    (amounts.length !== 1 ||
       rate.length !== 1 ||
       time.length !== 1 ||
       (isEMI ? !monthUnit && !yearUnit : !yearUnit))
@@ -218,8 +244,11 @@ function worked(topic: Topic, question: string, variant: number) {
       ? "Give one principal, one annual rate and a duration in months or years, such as ₹10,000 at 6% for 12 months."
       : "Give one rupee amount, one annual rate and a duration in years, such as ₹10,000 at 6% for 2 years.";
   }
-  if (/\b(?:monthly|quarterly|continuously|daily)\s+compound/i.test(question))
-    return "This coach calculation assumes annual compounding. I can explain the idea or calculate an annual example.";
+  if (/\b(?:monthly|quarterly|daily|weekly)\s+(?:rate|interest|inflation)\b|%\s*(?:per|each)\s*(?:month|quarter|day|week)\b/i.test(question))
+    return "Give the annual rate for this calculation. A rate per month or quarter uses a different assumption.";
+  if (calculatorName === "Compound interest" &&
+      /\b(?:(?:monthly|quarterly|continuously|daily|weekly)\s+compound\w*|compound\w*\s+(?:monthly|quarterly|continuously|daily|weekly))\b/i.test(question))
+    return "This calculation supports annual compounding. I can explain compounding at other intervals or calculate an annual example.";
   const periods = isEMI && yearUnit ? duration * 12 : duration;
   if (
     !Number.isInteger(periods) ||
@@ -231,11 +260,23 @@ function worked(topic: Topic, question: string, variant: number) {
   const amount = calculate(calc, [principal, annual, periods]);
   if (amount === null)
     return "I can’t calculate a supported result for those values. Check the amount, rate and term.";
-  if (isEMI)
-    return `1. Divide the annual ${annual}% rate by 12 to get the monthly percentage rate.\n2. Use the monthly rate and ${periods} payments to amortize ${rupees(principal)}.\n3. The instalment is ${rupees(amount)} per month and total repayment is about ${rupees(amount * periods)}. This assumes a fixed reducing-balance rate and excludes fees.`;
+  if (isEMI) {
+    const instalments = amount * periods;
+    const interest = Math.max(0, instalments - principal);
+    const cost = feeText && !excludesFees
+      ? `Upfront fee paid separately: ${rupees(fee)}. Total paid including the fee: ${rupees(instalments + fee)}. Borrowing cost above the principal: ${rupees(interest + fee)}.`
+      : `Borrowing cost above the principal: ${rupees(interest)} before fees.`;
+    return `Loan principal: ${rupees(principal)}. At ${annual}% annually, divide the annual rate by 12 for the monthly rate. Spread repayment over ${periods} monthly instalments of about ${rupees(amount)}.\n\nTotal interest: ${rupees(interest)}. Total of instalments: ${rupees(instalments)}. ${cost}\n\nThis example assumes a fixed reducing-balance rate and rounds displayed amounts to paise.`;
+  }
   if (calculatorName === "Simple interest")
-    return `1. Convert ${annual}% to ${annual / 100}.\n2. Multiply ${rupees(principal)} × ${annual / 100} × ${periods} years.\n3. Interest is ${rupees(amount)}. Add it to the original amount for ${rupees(principal + amount)} in total.`;
-  return `1. Convert ${annual}% to ${annual / 100}.\n2. Apply the annual factor ${1 + annual / 100} to ${rupees(principal)} for ${periods} years.\n3. The ${calculatorName === "Inflation" ? "future price of the same basket" : "ending balance before any taxes or fees"} is ${rupees(amount)}.`;
+    return `Principal: ${rupees(principal)}. The same principal earns interest each year.\n\nInterest earned: ${rupees(principal)} × ${annual / 100} × ${periods} = ${rupees(amount)}.\nEnding balance before taxes or fees: ${rupees(principal + amount)}.`;
+  if (calculatorName === "Inflation") {
+    const factor = (1 + annual / 100) ** periods;
+    if (/\b(?:purchasing power|what .{0,35} worth|today.s rupees)\b/i.test(question))
+      return `Divide the unchanged sum of ${rupees(principal)} by the price growth factor (1 + ${annual / 100})^${periods}. Its purchasing power after ${periods} years is about ${rupees(principal / factor)} in today’s rupees.`;
+    return `A basket that costs ${rupees(principal)} today rises in price by ${annual}% each year. Multiply today’s price by (1 + ${annual / 100})^${periods}. The same basket costs about ${rupees(amount)} after ${periods} years, an increase of ${rupees(amount - principal)}.`;
+  }
+  return `Principal: ${rupees(principal)}. Each year, multiply the entire balance by ${1 + annual / 100}, including any interest already earned.\n\nAfter ${periods} years, ${rupees(principal)} × ${1 + annual / 100}^${periods} = ${rupees(amount)}.\nInterest earned: ${rupees(amount)} − ${rupees(principal)} = ${rupees(amount - principal)}.\nEnding balance before taxes or fees: ${rupees(amount)}.`;
 }
 
 export async function coach(tx: Tx, owner: string, data: Input) {
@@ -337,13 +378,15 @@ export async function coach(tx: Tx, owner: string, data: Input) {
   }
   const topic = topics[0];
   const skill = mastery.find((item) => item.objective === topic.id);
-  const level =
-    data.level ??
-    (intent === "simpler"
-      ? "Foundation"
-      : intent === "harder"
-        ? "Expert"
-        : levelForScore(skill?.score ?? 0));
+  const sameTopic = prior[0]?.id === topic.id;
+  const contextLevel = sameTopic ? data.contextLevel : undefined;
+  const automatic = levelForScore(skill?.score ?? 0);
+  const higher = lessonLevels[Math.min(lessonLevels.indexOf(contextLevel ?? automatic) + 1, lessonLevels.length - 1)];
+  let level = data.level ?? contextLevel ?? automatic;
+  if (intent === "simpler") level = "Foundation";
+  else if (intent === "harder") {
+    level = /\b(?:expert|advanced)\b/i.test(question) ? "Expert" : higher;
+  }
   const score = level === "Expert" ? 4 : lessonLevels.indexOf(level);
   const material = createLesson(
     topic.id,
@@ -359,30 +402,28 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     level === "Foundation"
       ? foundation
       : level === "Practice"
-        ? topic.reference + "\n\nExample · " + material.example
+        ? topic.reference
         : (contrast?.advanced ??
           topic.reference + "\n\nApply it · " + material.application);
   let text = explanation;
   if (intent === "calculation" || /\bcagr\b/i.test(question))
     text = worked(topic, question, data.variant);
-  else if (intent === "example") {
+  else if (intent === "example" || (intent === "simpler" && /\b(?:example|illustration)\b/i.test(question))) {
     const hasWorkedNumbers = ["2-3", "2-4", "2-5", "4-1"].includes(topic.id);
-    text =
-      (data.action && data.variant && hasWorkedNumbers
-        ? worked(topic, "", data.variant)
-        : material.example) +
-      "\n\n" +
-      material.application;
-  } else if (intent === "compare")
-    text =
-      comparison ||
-      (topics.some((item) => item.id === "5-4") &&
-      topics.some((item) => item.id === "5-3")
-        ? inTopicComparison["5-4"] +
-          " A SIP is a schedule for contributing. Check which product and dealing terms the schedule uses."
-        : topics
-            .map((item) => item.title + " · " + item.reference)
-            .join("\n\n"));
+    const example = hasWorkedNumbers && (/\d/.test(question) || ((data.action || isFollowUp(question)) && data.variant))
+      ? worked(topic, question, data.variant)
+      : material.example;
+    text = explanation + "\n\nExample · " + example;
+  } else if (intent === "compare") {
+    const selected = new Set(topics.map((item) => item.id));
+    if (selected.has("5-4") && selected.has("5-3"))
+      text = /\b(?:sip|systematic investment plan)\b/i.test(question)
+        ? "An ETF is an investment product bought and sold on an exchange. A SIP is a schedule for making regular investments. Compare the investment itself separately from how often you contribute."
+        : inTopicComparison["5-4"];
+    else if (selected.has("2-3") && selected.has("2-4"))
+      text = "Simple interest is worked out on the starting amount every year. Compound interest is worked out on the growing balance, including earlier interest. At 5% annually on ₹2,000 for two years, simple interest earns ₹200 and compound interest earns ₹205, before taxes and fees.";
+    else text = comparison || topics.map((item) => item.title + " · " + item.reference).join("\n\n");
+  }
   else if (intent === "revision")
     text =
       (mistakes.some((entry) => entry.kind === "miss/" + topic.id)
@@ -400,7 +441,8 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     text += `\n\nYour fictional portfolio holds ${balance.holdings} companies across ${balance.sectors} sectors. Sector count alone cannot measure how concentrated the weights or risks are.`;
   }
   const practice =
-    intent === "practice" || (intent === "harder" && data.action)
+    intent === "practice" || (intent === "harder" &&
+      (Boolean(data.action) || /\b(?:question|one|exercise|problem|challenge|quiz)\b/i.test(question)))
       ? await assign(tx, owner, topic.id, {
           level,
           fresh: true,
@@ -449,6 +491,7 @@ export async function coachFeedback(
   const result = await answer(tx, owner, id, choice, false);
   return {
     ...result,
+    reason: [practiceCorrection(material, choice), result.reason].filter(Boolean).join(" "),
     chosen: material.choices[choice],
     correctAnswer: material.choices[material.correct],
   };

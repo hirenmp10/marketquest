@@ -108,6 +108,6 @@ export async function recordEvidence(
     ]);
   await tx.run(
     "INSERT INTO mastery VALUES(?,?,?,?,?) ON CONFLICT(owner,objective) DO UPDATE SET score=excluded.score,attempts=excluded.attempts,review=excluded.review",
-    [owner, objective, score, (prior?.attempts ?? 0) + 1, review],
+    [owner, objective, score, (prior?.attempts ?? 0) + Number(!evidence.repeated), review],
   );
 }

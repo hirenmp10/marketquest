@@ -108,6 +108,58 @@ const tasks = [
     "Divide the goal by monthly saving and round up.",
   ],
 ];
+
+function compoundPractice(level: LessonLevel, variant: number, principal: number, topUp: number) {
+  const first = principal / 10;
+  const balance = principal + first;
+  const second = balance / 10;
+  if (level === "Foundation") return {
+    prompt: checks[1][3][0],
+    feedback: ["", "That describes simple interest with the same starting amount each year.", "Your starting deposit stays in the account. The bank adds interest to it."],
+  };
+  if (level === "Practice") return {
+    prompt: `A fictional deposit of ₹${principal} earns 10% annually. How many rupees of interest does it earn in the first year?`,
+    amounts: [first, balance, 10],
+    reason: `10% of ₹${principal} is ₹${first}. The ending balance is ₹${balance}.`,
+    feedback: ["", "You found the balance, which includes the starting deposit. The question asks for the interest alone.", "10% is a rate. Multiply the starting deposit by 0.10 to find the amount in rupees."],
+  };
+  if (level === "Mastery") return {
+    prompt: `A fictional deposit of ₹${principal} earns 10% annually and keeps its interest in the account. How many rupees of interest does it earn in year two alone?`,
+    amounts: [second, first, first + second],
+    reason: `After year one the balance is ₹${balance}. Take 10% of that balance to get ₹${second} for year two.`,
+    feedback: ["", "You used the starting amount. In year two the first interest payment earns interest as well.", "That includes both years of interest. Use only the second year's interest."],
+  };
+  if (variant % 2 === 0) return {
+    prompt: `A fictional deposit starts with ₹${principal} and compounds annually at 10%. Just after the year-one interest is credited, the learner adds ₹${topUp}. How much interest does the deposit earn over both years, excluding the money added?`,
+    amounts: [first + second + topUp / 10, balance + topUp + second + topUp / 10, 2 * first + topUp / 10],
+    reason: `Year one earns ₹${first}. Year two earns 10% of ₹${balance + topUp}, or ₹${second + topUp / 10}. Add the two interest payments.`,
+    feedback: ["", "That is the ending balance. It includes both deposits along with interest.", "You included the new deposit in year two but left out the interest year one had already earned."],
+  };
+  const fee = principal / 250;
+  return {
+    prompt: `Two fictional deposits of ₹${principal} earn 10% annually for two years. One pays its interest out each year, which earns nothing afterward. The other reinvests the interest and charges a one-time ₹${fee} fee at the end. How many extra rupees does reinvesting earn after its fee?`,
+    amounts: [second - first - fee, second - first, 2 * first],
+    reason: `Reinvesting adds ₹${second - first} of interest on the first payout. Subtract the ₹${fee} fee to get the net advantage.`,
+    feedback: ["", "That is the extra interest before the fee. The question asks for the advantage after the fee.", "That is the total of both cash payouts. Compare the two deposits and account for the fee."],
+  };
+}
+
+const compoundCase = (scenario: string) => {
+  if (scenario.includes("excluding the money added")) return "top-up";
+  if (scenario.includes("after its fee")) return "fee";
+  return undefined;
+};
+
+export function practiceCorrection(lesson: Lesson, choice: number) {
+  if (lesson.objective !== "2-4" || choice === lesson.correct) return undefined;
+  const [principal, topUp = 0] = [...lesson.scenario.matchAll(/₹(\d+)/g)].map((amount) => Number(amount[1]));
+  const variant = compoundCase(lesson.scenario) === "fee" ? 1 : 0;
+  const review = compoundPractice(lesson.difficulty, variant, principal, topUp);
+  if (lesson.scenario !== review.prompt) return undefined;
+  const original = review.amounts?.map(String) ?? checks[1][3].slice(1);
+  return review.feedback[original.indexOf(lesson.choices[choice])];
+}
+
 export function createLesson(
   id: string,
   variant: number,
@@ -170,7 +222,13 @@ export function createLesson(
     ? reference || o.reference
     : tasks[n][1] + " The result is " + result + ".";
   const expert = difficulty === "Expert" ? expertExercise(id, A, B) : undefined;
-  if (expert) {
+  const compound = id === "2-4" ? compoundPractice(difficulty, variant, A, B) : undefined;
+  if (compound?.amounts) {
+    choices = compound.amounts.map(String);
+    ans = choices[0];
+    scenario = compound.prompt;
+    reason = compound.reason;
+  } else if (expert) {
     ans = String(expert.value);
     choices = [ans, String(expert.value + 25), String(Math.max(0, expert.value - 15))];
     scenario = expert.prompt;
@@ -272,9 +330,12 @@ export async function assign(tx: Tx, owner: string, objective: string, options?:
   if (seen.length || previous.length) {
     const answered = new Set(seen.map(({ kind }) => kind));
     const prior = previous[0] ? JSON.parse(previous[0].body) as Lesson : null;
+    const priorCase = prior && o.id === "2-4" ? compoundCase(prior.scenario) : undefined;
     for (let step = 0; step < 12; step++) {
       const candidate = createLesson(o.id, variant + step, difficultyScore, undefined, prefs.context);
-      if (candidate.application === prior?.application ||
+      if (candidate.scenario === prior?.scenario ||
+          (priorCase && compoundCase(candidate.scenario) === priorCase) ||
+          (o.id !== "2-4" && candidate.application === prior?.application) ||
           answered.has(evidenceKey(o.id, candidate.scenario, candidate.choices))) continue;
       body = candidate;
       break;
@@ -350,19 +411,21 @@ export async function answer(
   const lesson = lessonSchema.parse(JSON.parse(row.body));
   const ok = choice === lesson.correct,
     day = dayIST();
-  const [done] = await tx.rows(
-    "SELECT id FROM attempts WHERE owner=? AND lesson=? AND correct=1",
+  const [attempt] = await tx.rows<{ solved: number | null; n: number }>(
+    "SELECT MAX(correct) AS solved, COUNT(*) AS n FROM attempts WHERE owner=? AND lesson=?",
     [owner, id],
   );
-  if (done) return { ok, reason: lesson.reason, earned: 0 };
+  const tried = Number(attempt.n) > 0;
+  if (Number(attempt.solved) || (tried && !ok)) return { ok, reason: lesson.reason, earned: 0 };
   const [m] = await tx.rows<Mastery>(
     "SELECT * FROM mastery WHERE owner=? AND objective=?",
     [owner, lesson.objective],
   );
   const [support] = await tx.rows(
-    "SELECT id AS entry FROM attempts WHERE owner=? AND lesson=? UNION ALL SELECT kind AS entry FROM activities WHERE owner=? AND kind=?",
-    [owner, id, owner, "hint/" + id],
+    "SELECT kind FROM activities WHERE owner=? AND kind=?",
+    [owner, "hint/" + id],
   );
+  const assisted = tried || Boolean(support);
   await tx.run("INSERT INTO attempts VALUES(?,?,?,?,?)", [
     randomUUID(),
     owner,
@@ -372,7 +435,7 @@ export async function answer(
   ]);
   const independent = await claimExercise(tx, owner, lesson.objective, lesson.scenario, lesson.choices);
   await recordEvidence(tx, owner, lesson.objective, {
-    correct: ok, level: lesson.difficulty, assisted: Boolean(support), repeated: !independent,
+    correct: ok, level: lesson.difficulty, assisted, repeated: !independent,
   });
   let earned = 0;
   if (ok && award) {
@@ -381,7 +444,7 @@ export async function answer(
       "SELECT event FROM xp WHERE owner=? AND event=?",
       [owner, event],
     );
-    const revision = !!prior && !!m && m.review <= day && independent && !support;
+    const revision = !!prior && !!m && m.review <= day && independent && !assisted;
     const key = revision ? "review/" + lesson.objective + "/" + day : event;
     if (!prior || revision) {
       const [setting] = await tx.rows<{ value: string }>(

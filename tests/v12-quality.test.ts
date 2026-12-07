@@ -45,6 +45,7 @@ it("resolves objective aliases, Indian abbreviations, controlled typos and cross
   });
   expect(compare.topics).toEqual(["5-3", "5-4"]);
   expect(compare.text).toContain("net asset value");
+  expect(compare.text).not.toMatch(/\bSIP\b/);
   expect((await ask(owner, { question: "FD vs RD" })).text).toContain(
     "one lump sum",
   );
@@ -74,6 +75,37 @@ it("retains the prior objective for a real follow-up and declines unrelated ques
   expect(
     (await ask(owner, { question: "Should I buy Nifty?" })).text,
   ).toContain("registered adviser");
+});
+
+it("explains the concept before the requested example and increases how much reasoning each exercise needs", async () => {
+  const owner = await learner();
+  const explanation = await ask(owner, {
+    question: "Explain compound interest simply with an example of ₹10,000 at 10% over two years",
+  });
+  expect(explanation.text).toMatch(/^Interest is added to your balance/);
+  expect(explanation.text).toContain("Example · Principal: ₹10,000.00");
+  expect(explanation.text).toContain("Interest earned: ₹12,100.00 − ₹10,000.00 = ₹2,100.00");
+  const prompts = [/first year\?$/, /year two alone\?$/, /excluding the money added|after its fee/];
+  let contextLevel = "Foundation";
+  let previous: string | undefined;
+  let scenario = "";
+  for (const [i, nextLevel] of ["Practice", "Mastery", "Expert"].entries()) {
+    const reply = await ask(owner, {
+      question: "Give me a harder question",
+      topics: explanation.topics,
+      contextLevel,
+      previous,
+    });
+    if (!("practice" in reply) || !reply.practice) throw new Error("Missing practice");
+    expect(reply.level).toBe(nextLevel);
+    expect(reply.practice.scenario).toMatch(prompts[i]);
+    contextLevel = nextLevel;
+    previous = reply.practice.id;
+    scenario = reply.practice.scenario;
+  }
+  const alternative = await ask(owner, { action: "harder", topics: explanation.topics, contextLevel, previous });
+  if (!("practice" in alternative) || !alternative.practice) throw new Error("Missing case");
+  expect(alternative.practice.scenario).toMatch(scenario.includes("excluding the money added") ? /after its fee/ : /excluding the money added/);
 });
 
 it("uses admitted learners' objective knowledge only after opt-in, with independent overrides", async () => {
@@ -139,6 +171,14 @@ it("gives exact feedback on a wrong choice, recommends revision, and rejects mas
   expect(result.chosen).toBe(original.choices[(original.correct + 1) % 3]);
   expect(result.correctAnswer).toBe(original.choices[original.correct]);
   expect(result.reason).toMatch(/interest/i);
+  expect(result.reason).not.toBe(original.reason);
+  await Promise.all([0, 1].map(() =>
+    transaction((tx) => coachFeedback(tx, owner, lesson.id, (original.correct + 1) % 3)),
+  ));
+  const [evidence] = await transaction((tx) => tx.rows<{ attempts: number }>(
+    "SELECT attempts FROM mastery WHERE owner=? AND objective='2-4'", [owner],
+  ));
+  expect(evidence.attempts).toBe(1);
   const revision = await ask(owner, { action: "revision", learning: true });
   expect(revision).toMatchObject({ topics: ["2-4"] });
   expect(revision.text).toMatch(/recent answer/);
@@ -223,7 +263,23 @@ it("uses independently calculated INR and time values, including non-amortizing 
   const worked = await ask(owner, {
     question: "Calculate compound interest on ₹10,000 at 10% for 2 years",
   });
-  expect(worked.text).toContain("₹12,100.00");
+  expect(worked.text).toContain("Principal: ₹10,000.00");
+  expect(worked.text).toContain("Interest earned: ₹12,100.00 − ₹10,000.00 = ₹2,100.00");
+  expect(worked.text).toContain("Ending balance before taxes or fees: ₹12,100.00");
+  const loan = await ask(owner, {
+    question: "Calculate the total cost with a ₹500 upfront fee on a ₹10,000 loan at 0% for 10 months",
+  });
+  expect(loan.text).toContain("Total interest: ₹0.00");
+  expect(loan.text).toContain("Total of instalments: ₹10,000.00");
+  expect(loan.text).toContain("Total paid including the fee: ₹10,500.00");
+  expect(loan.text).toContain("Borrowing cost above the principal: ₹500.00");
+  const purchasingPower = await ask(owner, {
+    question: "Calculate purchasing power of ₹10,000 after two years of inflation at 10%",
+  });
+  expect(purchasingPower.text).toContain("₹8,264.46 in today’s rupees");
+  expect((await ask(owner, {
+    question: "Calculate compound interest on ₹10,000 at 10% for 2 years compounded monthly",
+  })).text).toContain("supports annual compounding");
   const cagr = await ask(owner, {
     question: "CAGR from ₹10,000 to ₹12,100 for 2 years",
   });
