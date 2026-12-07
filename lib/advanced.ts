@@ -20,12 +20,15 @@ const exercises: Record<string, Exercise> = {
     value: a + (3 * b) / 4,
     reason: `The early exit charge is ₹${b / 4}. Add the remaining interest to the original deposit.`,
   }),
-  "4-1": (a, b) => ({
-    prompt: `Two fictional loans both provide ₹${a}. Plan A has 12 payments of ₹${b + 25}. Plan B has 12 payments of ₹${b} and ₹150 in upfront fees. How much less does the cheaper plan cost in total?`,
-    value: 150,
-    reason:
-      "Plan A adds ₹25 twelve times, while Plan B adds ₹150 once. The difference is ₹300 minus ₹150.",
-  }),
+  "4-1": (a, b) => {
+    const paymentGap = 25 + a / 100;
+    const fee = 100 + b / 2;
+    return {
+      prompt: `Two fictional loans both provide ₹${10 * b}. Plan A has 12 payments of ₹${b + paymentGap}. Plan B has 12 payments of ₹${b} and ₹${fee} in upfront fees. How much less does the cheaper plan cost in total?`,
+      value: 12 * paymentGap - fee,
+      reason: `Plan A adds ₹${paymentGap} to each of twelve payments. Plan B adds ₹${fee} once. Compare those extra costs because the base instalments match.`,
+    };
+  },
   "5-5": (a, b) => ({
     prompt: `A fictional portfolio puts ₹${a} in Fund A and ₹${b * 2} in Fund B. In one scenario A rises 10% and B falls 20%. What is the portfolio worth afterward?`,
     value: (11 * a) / 10 + (8 * b) / 5,

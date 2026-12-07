@@ -56,8 +56,8 @@ export default function Lab() {
               {f}
               <input
                 type="number"
-                min={0}
-                step="any"
+                min={f === "Months" ? 1 : 0}
+                step={f === "Months" ? 1 : "any"}
                 value={v[j]}
                 onChange={(e) =>
                   setV(v.map((n, k) => (k === j ? e.target.value : n)))

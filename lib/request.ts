@@ -1,4 +1,13 @@
 import { DomainError } from "./db";
+
+export function isolatedReviewOrigin(origin: string, env: Record<string, string | undefined> = process.env) {
+  return env.MQ_ISOLATED_REVIEW === "true" &&
+    env.VERCEL === "1" &&
+    env.NEXT_PUBLIC_SUPABASE_URL === "https://qpfuhlnnlrhvnxakzvld.supabase.co" &&
+    env.APP_ORIGIN === "https://marketquest-auth-test.vercel.app" &&
+    /^marketquest-auth-test-[a-z0-9]+-marketquest\.vercel\.app$/.test(env.VERCEL_URL ?? "") &&
+    origin === "https://" + env.VERCEL_URL;
+}
 export async function readCommand(request: Request) {
   const limit = 8192;
   if (Number(request.headers.get("content-length") || 0) > limit)

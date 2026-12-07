@@ -56,18 +56,18 @@ async function verify() {
     { stdio: "ignore" },
   );
 
-  async function command(op, token, data, status = 200) {
+  async function command(op, token, data, status = 200, requestOrigin = origin) {
     const response = await fetch(endpoint + "/api/game", {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        origin,
+        origin: requestOrigin,
         ...(token ? { authorization: "Bearer " + token } : {}),
       },
       body: JSON.stringify({
         op,
         data,
-        resultOnly: op === "mentor" || op === "daily",
+        resultOnly: ["mentor", "coach", "daily"].includes(op),
       }),
       signal: AbortSignal.timeout(25_000),
     });
@@ -157,6 +157,11 @@ async function verify() {
     }
     assert.match(landing ?? "", /MarketQuest/);
     await command("state", null, undefined, 401);
+    if (process.env.MQ_ISOLATED_REVIEW === "true") {
+      assert.ok(process.env.VERCEL_URL, "Immutable review URL");
+      await command("state", null, undefined, 401, "https://" + process.env.VERCEL_URL);
+      await command("state", null, undefined, 403, "https://unrelated.example");
+    }
     const guard = await createFixture(true);
     const adult = await createFixture(false);
     const { state: initial } = await command("state", guard.token);
@@ -247,6 +252,21 @@ async function verify() {
     );
 
     const today = initial.today;
+    if (process.env.MQ_ISOLATED_REVIEW === "true") {
+      const topic = { question: "Explain risk and return", learning: true };
+      const { result: advancedCoach } = await command("coach", secondToken, topic, 200, "https://" + process.env.VERCEL_URL);
+      const { result: beginnerCoach } = await command("coach", adult.token, topic);
+      assert.deepEqual(advancedCoach.topics, ["5-5"]);
+      assert.equal(advancedCoach.level, "Expert");
+      assert.equal(beginnerCoach.level, "Foundation");
+      assert.notEqual(advancedCoach.text, beginnerCoach.text);
+      const { result: unrelated } = await command("coach", secondToken, {
+        question: "How do tidal turbines work?", topics: advancedCoach.topics,
+      });
+      assert.deepEqual(unrelated.topics, []);
+      assert.match(unrelated.text, /outside the reviewed curriculum/);
+      console.log("Hosted Finance Coach verified Expert and Foundation explanations, the exact review origin, and uncertain-topic handling.");
+    }
     const { result: advancedPlan } = await command("daily", secondToken);
     const { result: beginnerPlan } = await command("daily", adult.token);
     assert.equal(advancedPlan.source, "Offline curriculum studio");

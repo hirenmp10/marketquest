@@ -155,7 +155,8 @@ export const calculators: Calc[] = [
 export function calculate(c: Calc, values: number[]) {
   if (
     values.length !== c.fields.length ||
-    values.some((x) => !Number.isFinite(x) || x < 0 || x > 1e9)
+    values.some((x, i) => !Number.isFinite(x) || x < 0 || x > 1e9 ||
+      (c.fields[i] === "Months" && (!Number.isInteger(x) || x === 0)))
   )
     return null;
   const result = c.compute(...values);

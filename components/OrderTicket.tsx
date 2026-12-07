@@ -24,7 +24,7 @@ export default function OrderTicket({ c }: { c: Quote }) {
       ...ticket,
     });
     if (r) {
-      notify("Virtual order recorded. See order history for its status.");
+      notify("Virtual order recorded. Check Portfolio & orders for its status.");
       setTicket(null);
     } else reject(true);
   };

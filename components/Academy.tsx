@@ -21,7 +21,7 @@ type Assigned = Omit<Lesson, "correct" | "reason"> & {
   preparation: string;
 };
 export default function Academy() {
-  const { s, cmd, busy } = useGame(),
+  const { s, cmd, busy, go } = useGame(),
     next = objectives.find((x) => x.id === s.next)!;
   const skills = new Map(s.mastery.map((item) => [item.objective, item.score]));
   const achieved = new Set([...s.completed, ...s.mastery.filter((m) => m.score >= 3).map((m) => m.objective)]);
@@ -167,8 +167,8 @@ export default function Academy() {
           </div>
           {lesson.prerequisites.length > 0 && (
             <button className="secondary lesson-prerequisite" disabled={busy} onClick={() => {
-              const current = objectives.find((item) => item.id === lesson.objective)!;
-              void start(current.world + "-" + current.index, "Foundation");
+              const prerequisite = objectives.find((item) => item.title === lesson.prerequisites[0]);
+              if (prerequisite) void start(prerequisite.id, "Foundation");
             }}>Review {lesson.prerequisites[0]}</button>
           )}
           <div className="lesson-adapt">
@@ -247,6 +247,10 @@ export default function Academy() {
               <ArrowRight size={16} />
             </button>
           )}
+          <button type="button" className="secondary" onClick={() => {
+            sessionStorage.setItem("mq-coach-objective", lesson.objective);
+            go("mentor");
+          }}>Ask Coach about this topic</button>
           <small className="source">
             {lesson.source} · {lesson.sources.join(", ")}
               {lesson.preparation?.startsWith("Provider unavailable")

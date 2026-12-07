@@ -13,31 +13,17 @@ import {
 import {
   Compass,
   LayoutDashboard,
-  CircleHelp,
   Map,
   ChartCandlestick,
-  Wallet,
-  FlaskConical,
-  Flag,
-  Users,
-  Settings2,
   Bell,
-  ChevronRight,
-  PanelLeft,
-  ShieldCheck,
   Command as CommandIcon,
-  Menu,
   X,
   Check,
-  Leaf,
-  Mountain,
-  Gem,
-  Trophy,
-  Sparkles,
-  ArrowUpRight,
+  MessageSquare,
+  Ellipsis,
 } from "lucide-react";
 import { Context, type Command } from "./shared";
-import { titles, views, type View } from "./navigation";
+import { parentSection, pathFor, primarySections, sectionPages, titles, views, type View } from "./navigation";
 import type { State } from "@/lib/state";
 import Link from "next/link";
 import {
@@ -62,25 +48,7 @@ const Onboarding = lazy(() => import("./Onboarding"));
 const Academy = lazy(loadAcademy),
   Exchange = lazy(loadExchange),
   More = lazy(loadMore);
-const nav = [
-  {
-    label: "Workspace",
-    items: [
-      ["home", LayoutDashboard],
-      ["learn", Map],
-      ["market", ChartCandlestick],
-      ["portfolio", Wallet],
-      ["lab", FlaskConical],
-    ],
-  },
-  {
-    label: "Community",
-    items: [
-      ["quests", Flag],
-      ["friends", Users],
-    ],
-  },
-] as const;
+const navIcons = { home: LayoutDashboard, learn: Map, market: ChartCandlestick, mentor: MessageSquare, more: Ellipsis };
 async function request(
   op: string,
   data?: unknown,
@@ -151,7 +119,6 @@ export default function Game({
     [keyRequired, setKeyRequired] = useState(false),
     [toast, setToast] = useState(""),
     [busy, setBusy] = useState(false),
-    [mobile, setMobile] = useState(false),
     [offline, setOffline] = useState(false),
     [theme, setTheme] = useState("dark");
   const [installPrompt, setInstallPrompt] = useState<InstallPrompt | null>(
@@ -194,29 +161,6 @@ export default function Game({
       setToast("Use the browser’s install option to add MarketQuest.");
     }
   }
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const closeMenuButton = useRef<HTMLButtonElement>(null);
-  const closeMenu = useCallback(() => {
-    setMobile(false);
-    requestAnimationFrame(() => menuButton.current?.focus());
-  }, []);
-  useEffect(() => {
-    if (!mobile) return;
-    closeMenuButton.current?.focus();
-    const compact = window.matchMedia("(max-width: 820px)");
-    const onResize = () => {
-      if (!compact.matches) setMobile(false);
-    };
-    const onKeydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeMenu();
-    };
-    compact.addEventListener("change", onResize);
-    window.addEventListener("keydown", onKeydown);
-    return () => {
-      compact.removeEventListener("change", onResize);
-      window.removeEventListener("keydown", onKeydown);
-    };
-  }, [mobile, closeMenu]);
   const authGeneration = useRef(0);
   const signInFeedback = useRef(openedGoogleReturn ? "Signed in with Google." : "");
   const initialRequest = useRef<Promise<
@@ -361,7 +305,6 @@ export default function Game({
     applyTheme(t);
     queueMicrotask(() => setTheme(t));
     const pop = () => {
-      setMobile(false);
       const p = location.pathname.split("/")[1] || "home";
       if (views.includes(p as View)) setView(p as View);
     };
@@ -387,8 +330,7 @@ export default function Game({
   }, [toast]);
   const go = useCallback((p: View) => {
     setView(p);
-    setMobile(false);
-    const path = p === "home" ? "/" : "/" + p;
+    const path = pathFor(p);
     if (location.pathname !== path) history.pushState(null, "", path);
     window.scrollTo(0, 0);
   }, []);
@@ -436,30 +378,26 @@ export default function Game({
       /* Theme still applies in this tab. */
     }
   };
-  const avatars = { Compass, Mountain, Leaf, Gem, Trophy };
-  const selectedAvatar = s?.profile.preferences.avatar || "Compass";
-  const Avatar = Object.hasOwn(avatars, selectedAvatar)
-    ? avatars[selectedAvatar as keyof typeof avatars]
-    : Compass;
-  const navButton = (p: View, I: typeof Compass, label?: string) => (
-    <a
-      key={p}
-      href={p === "home" ? "/" : "/" + p}
-      aria-current={v === p ? "page" : undefined}
-      data-tour-nav={p}
-      onClick={(e) => {
-        if (!e.ctrlKey && !e.metaKey) {
-          e.preventDefault();
-          go(p);
-        }
-      }}
-      className={"navitem " + (v === p ? "active" : "")}
-    >
-      <I size={18} />
-      <span>{label || titles[p]}</span>
-      {v === p && <i />}
-    </a>
-  );
+  const section = parentSection(v);
+  const tabs = section === "learn" || section === "market" ? sectionPages[section] : [];
+  const navigate = (event: React.MouseEvent<HTMLAnchorElement>, destination: View) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    go(destination);
+  };
+  const primaryLinks = () => primarySections.map(([destination, name]) => {
+    const Icon = navIcons[destination];
+    const active = section === destination;
+    return (
+      <a key={destination} href={pathFor(destination)}
+        className={"navitem" + (active ? " active" : "")}
+        aria-current={active ? (destination === v ? "page" : "location") : undefined}
+        data-tour-nav={destination}
+        onClick={(event) => navigate(event, destination)}>
+        <Icon size={18} aria-hidden="true" /><span>{name}</span>{active && <i />}
+      </a>
+    );
+  });
   const progress = readOnboarding(s?.profile.preferences.onboarding);
   if (s && progress?.status === "active" && progress.step < 2) {
     return (
@@ -548,92 +486,17 @@ export default function Game({
   }
   return (
     <div className="shell">
-      <a className="skip" href="#main" inert={mobile}>
-        Skip to content
-      </a>
-      {mobile && (
-        <div
-          aria-hidden="true"
-          className="scrim"
-          onClick={closeMenu}
-        />
-      )}
-      <aside
-        id="workspace-navigation"
-        className={mobile ? "rail open" : "rail"}
-        aria-label="Workspace navigation"
-      >
-        {mobile && (
-          <button
-            ref={closeMenuButton}
-            type="button"
-            className="drawer-close iconbtn"
-            aria-label="Close navigation"
-            onClick={closeMenu}
-          >
-            <X size={20} />
-          </button>
-        )}
-        <Link
-          className="brand"
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
-            go("home");
-          }}
-        >
-          <span className="brandmark">
-            <Compass size={27} strokeWidth={2.2} />
-          </span>
-          <span>
-            Market<span>Quest</span>
-          </span>
-        </Link>
-        <div className="railnav">
-          {nav.map((group) => (
-            <div key={group.label}>
-              <div className="navlabel">{group.label}</div>
-              {group.items.map(([p, I]) => navButton(p, I))}
-            </div>
-          ))}
+      <a className="skip" href="#main">Skip to content</a>
+      <aside className="rail">
+        <div className="brand">
+          <span className="brandmark"><Compass size={27} strokeWidth={2.2} /></span>
+          <span>Market<span>Quest</span></span>
         </div>
-        <div className="railfoot">
-          <button className="mentor-card" onClick={() => go("mentor")}>
-            <span className="mentor-icon">
-              <Sparkles size={19} />
-            </span>
-            <span>
-              <b>AI mentor</b>
-              <small>Your study companion</small>
-            </span>
-            <ArrowUpRight size={15} />
-          </button>
-          {navButton("profile", Settings2)}
-          {navButton("help", CircleHelp)}
-          {s?.admin && navButton("admin", ShieldCheck)}
-          <button className="legalfoot" onClick={() => go("legal")}>
-            Terms & privacy
-          </button>
-        </div>
+        <nav className="railnav" aria-label="Workspace navigation">{primaryLinks()}</nav>
       </aside>
-      <div className="mainwrap" inert={mobile}>
+      <div className="mainwrap">
         <header className="topbar">
-          <div className="crumb">
-            <button
-              ref={menuButton}
-              className="mobile-menu iconbtn"
-              aria-label="Open navigation"
-              aria-expanded={mobile}
-              aria-controls="workspace-navigation"
-              onClick={() => setMobile(true)}
-            >
-              <Menu size={19} />
-            </button>
-            <PanelLeft className="desk" size={16} />
-            <span className="desk">Workspace</span>
-            <ChevronRight className="desk" size={14} />
-            <b>{titles[v]}</b>
-          </div>
+          <div className="crumb"><b>{titles[v]}</b></div>
           <div className="topactions">
             <span className="mode">
               <i />
@@ -646,16 +509,17 @@ export default function Game({
             >
               <Bell size={18} />
             </button>
-            <button
-              className="avatar"
-              aria-label="Open profile"
-              onClick={() => go("profile")}
-            >
-              <Avatar size={20} />
-            </button>
           </div>
         </header>
         <main id="main" tabIndex={-1}>
+          {s && tabs.length > 0 && (
+            <nav className="section-tabs" aria-label={section === "learn" ? "Inside Learn" : "Inside Market"}>
+              {tabs.map(([destination, name]) => (
+                <a key={destination} href={pathFor(destination)} aria-current={v === destination ? "page" : undefined}
+                  onClick={(event) => navigate(event, destination)}>{name}</a>
+              ))}
+            </nav>
+          )}
           {offline && (
             <p className="notice">
               Offline · <a href="/offline.html">Read the saved field guide</a>
@@ -741,17 +605,7 @@ export default function Game({
           <span>Learn. Practice. Grow.</span>
         </footer>
       </div>
-      <nav aria-label="Mobile navigation" className="bottomnav" inert={mobile}>
-        {(
-          [
-            ["home", LayoutDashboard, "Home"],
-            ["learn", Map, "Learn"],
-            ["market", ChartCandlestick, "Market"],
-            ["quests", Flag, "Quests"],
-            ["profile", Settings2, "Profile"],
-          ] as const
-        ).map(([p, I, label]) => navButton(p, I, label))}
-      </nav>
+      <nav aria-label="Mobile navigation" className="bottomnav">{primaryLinks()}</nav>
       {toast && (
         <div className="toast" role="status">
           <Check size={16} />

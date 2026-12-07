@@ -160,7 +160,7 @@ test("HTTPS preview loads assets, authenticates, trades and resumes learning pro
     httpOnly: true,
     sameSite: "Strict",
   });
-  await page.getByRole("link", { name: "Academy" }).first().click();
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Learn", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Learning atlas" }),
   ).toBeVisible();
@@ -183,14 +183,15 @@ test("HTTPS preview loads assets, authenticates, trades and resumes learning pro
       .getByRole("button", { name: "Review " + side + " order" })
       .click();
     await page.getByRole("button", { name: "Confirm order" }).click();
+    await expect(page.getByText(/Virtual order recorded/)).toBeVisible();
+    await page.getByRole("link", { name: "Portfolio & orders" }).click();
     await expect(page.getByRole("cell", { name: "filled" })).toHaveCount(
       side === "buy" ? 1 : 2,
     );
     if (side === "buy") {
-      await page.goto(origin + "/portfolio");
       await expect(page.getByText(/· 1 shares/)).toBeVisible();
       await page.screenshot({ path: info.outputPath("preview-portfolio.png") });
-      await page.goto(origin + "/market");
+      await page.getByRole("link", { name: "Exchange", exact: true }).click();
     }
   }
   await page.goto(origin + "/portfolio");

@@ -1,0 +1,26 @@
+[
+  {
+    "question": "Explain compound interest with an Indian example",
+    "answer": "At 5% annually, ₹2,000 grows to ₹2,100 in year one and ₹2,205 in year two before tax and fees.\n\nUse the idea of compound interest to explain a decision in a class trip budget. List the information you need, then explain one safe choice."
+  },
+  {
+    "question": "How does an ETF differ from a mutual fund?",
+    "answer": "Both products can track the same index. An exchange-traded fund trades during the session at a market price that can differ from its asset value. A conventional index mutual fund typically deals at the applicable net asset value. Compare total costs and tracking, as both face market risk. A SIP is a schedule for contributing. Check which product and dealing terms the schedule uses."
+  },
+  {
+    "question": "How do tidal turbines work?",
+    "answer": "That question is outside the reviewed curriculum I can answer reliably. Try a specific topic such as UPI, EMI, budgeting or compound interest."
+  },
+  {
+    "question": "Calculate compound interest on ₹10,000 at 10% for 2 years",
+    "answer": "1. Convert 10% to 0.1.\n2. Apply the annual factor 1.1 to ₹10,000.00 for 2 years.\n3. The ending balance before any taxes or fees is ₹12,100.00."
+  },
+  {
+    "question": "A fictional deposit of ₹12000 grows by 10% each year for two years, with gains left in the account. What is the balance after year two?",
+    "chosen": "14545",
+    "answer": "You chose 14545\n\nThe answer is 14520.\n\nThe first balance is ₹13200. Apply the second 10% to that balance, including the first year's interest. The result is 14520."
+  },
+  {
+    "followUp": "What changes under annual compounding?"
+  }
+]

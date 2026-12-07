@@ -1,5 +1,11 @@
 # MarketQuest release checkpoint
 
+## V1.2 quality candidate
+
+The [V1.2 review](quality/v1.2/REVIEW.md) records the route inventory,
+before and after captures, measured behavioral checks, financial tests,
+and rollout and rollback plan. Production promotion awaits owner review.
+
 ## V1.1 adaptive learning
 
 The optional seven-question placement check and paired world assessments use

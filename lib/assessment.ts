@@ -3,6 +3,7 @@ import { DomainError, type Tx } from "./db";
 import { dayIST, objectives, worlds } from "./curriculum";
 import { createLesson } from "./lessons";
 import { recordEvidence, type LessonLevel } from "./learning";
+import { claimExercise } from "./exercise-evidence";
 
 const placementTopics = ["1-3", "2-1", "3-3", "2-3", "5-5", "7-1", "10-1"];
 
@@ -31,7 +32,7 @@ export async function startAssessment(tx: Tx, owner: string, world: number) {
     if (world === 0) await tx.run(
       "INSERT INTO worlds(id,title) VALUES(0,'Knowledge placement') ON CONFLICT DO NOTHING",
     );
-    const questions = topics.flatMap((topic) => (world === 0 ? [1] : [1, 2]).map((score) => {
+    const questions = topics.flatMap((topic) => (world === 0 ? [1] : [2, 4]).map((score) => {
       const l = createLesson(topic, randomInt(10000), score);
       return {
         objective: topic,
@@ -86,18 +87,20 @@ export async function gradeAssessment(
       reason: q.reason,
     })),
   };
-  const byTopic = new Map<string, { level: LessonLevel; correct: boolean }[]>();
-  qs.forEach((q, i) => {
+  const byTopic = new Map<string, { level: LessonLevel; correct: boolean; fresh: boolean }[]>();
+  for (const [i, q] of qs.entries()) {
     const results = byTopic.get(q.objective) ?? [];
-    results.push({ level: q.level ?? "Foundation", correct: q.correct === picks[i] });
+    const fresh = await claimExercise(tx, owner, q.objective, q.prompt, q.choices);
+    results.push({ level: q.level ?? "Foundation", correct: q.correct === picks[i], fresh });
     byTopic.set(q.objective, results);
-  });
+  }
   for (const [topic, results] of byTopic) {
     const correct = results.filter((item) => item.correct);
-    if (correct.length) await recordEvidence(tx, owner, topic, {
+    const independent = correct.filter((item) => item.fresh);
+    if (independent.length) await recordEvidence(tx, owner, topic, {
       correct: true,
-      level: correct.at(-1)!.level,
-      demonstrated: results.length >= 2 && correct.length === results.length,
+      level: independent.at(-1)!.level,
+      demonstrated: results.length >= 2 && independent.length === results.length,
     });
     if (correct.length < results.length) await recordEvidence(tx, owner, topic, {
       correct: false, level: "Foundation",

@@ -3,6 +3,7 @@ export const independentGameResults = new Set([
   "aiQuota",
   "daily",
   "mentor",
+  "coach",
   "news",
   "newsExplanation",
   "observations",

@@ -6,8 +6,11 @@ import { objectives, worlds, dayIST } from "./curriculum";
 import { randomInt, randomUUID, createHash } from "node:crypto";
 import { DomainError, type Tx } from "./db";
 import { lessonLevels, levelForScore, recordEvidence, type LessonLevel, type Mastery } from "./learning";
+import { claimExercise, evidenceKey } from "./exercise-evidence";
 import { learningContexts } from "./onboarding";
 import { expertExercise } from "./advanced";
+import { expertDecisions } from "./expert-decisions";
+import { prerequisiteIds, teachingContrasts } from "./coach-topics";
 export const lessonSchema = z
   .object({
     title: z.string().min(2).max(120),
@@ -172,7 +175,13 @@ export function createLesson(
     choices = [ans, String(expert.value + 25), String(Math.max(0, expert.value - 15))];
     scenario = expert.prompt;
     reason = expert.reason + " The result is " + ans + ".";
-  } else if (difficulty === "Expert" || difficulty === "Mastery") {
+  } else if (difficulty === "Expert" && expertDecisions[id]) {
+    const [prompt, correct, wrong, other, explanation] = expertDecisions[id];
+    scenario = prompt;
+    ans = correct;
+    choices = [correct, wrong, other];
+    reason = explanation;
+  } else if (difficulty === "Mastery") {
     const related = (o.index + 1 + (variant % (w.topics.length - 1))) % w.topics.length;
     const [followUp, correct, incorrect] = checks[n][related];
     // Both conclusions must hold. Rotate the related concept between attempts.
@@ -195,9 +204,9 @@ export function createLesson(
   const setting = settings[Math.max(0, contextIndex)][variant % 3];
   const approvedReference = reference || o.reference;
   const explanation = difficulty === "Foundation"
-    ? approvedReference + " Work through the example one step at a time. Start by naming what changes and what stays the same."
+    ? (teachingContrasts[id]?.simple ?? approvedReference)
     : difficulty === "Expert"
-      ? approvedReference + " Before answering, test how your conclusion would change if one assumption were different."
+      ? (teachingContrasts[id]?.advanced ?? approvedReference)
       : approvedReference;
   const applications = [
     "List the information you need, then explain one safe choice.",
@@ -207,7 +216,7 @@ export function createLesson(
   return lessonSchema.parse({
     title: o.title,
     objective: o.id,
-    prerequisites: o.index ? [w.topics[o.index - 1]] : [],
+    prerequisites: objectives.filter((item) => item.id === prerequisiteIds[id]).map((item) => item.title),
     minutes: difficulty === "Expert" ? 10 : score > 1 ? 8 : 5,
     explanation,
     example: examples[n][o.index],
@@ -242,21 +251,34 @@ export async function assign(tx: Tx, owner: string, objective: string, options?:
   const requested = options?.level;
   const level = requested ?? levelForScore(v?.score ?? 0);
   const variant = options?.fresh ? randomInt(10000) : v?.attempts ?? 0;
+  const difficultyScore = level === "Expert" ? 4 : lessonLevels.indexOf(level);
   let body = createLesson(
     o.id,
     variant,
-    level === "Expert" ? 4 : lessonLevels.indexOf(level),
+    difficultyScore,
     undefined,
     prefs.context,
   );
-  if (options?.fresh && options.previous) {
-    const [previous] = await tx.rows<{ body: string }>(
+  const [seen, previous] = await Promise.all([
+    v?.attempts ? tx.rows<{ kind: string }>(
+      "SELECT kind FROM activities WHERE owner=? AND kind LIKE ?",
+      [owner, "evidence/" + o.id + "/%"],
+    ) : [],
+    options?.fresh && options.previous ? tx.rows<{ body: string }>(
       "SELECT lessons.body FROM lessons JOIN assignments ON assignments.lesson=lessons.id WHERE owner=? AND objective=? AND id=?",
       [owner, o.id, options.previous],
-    );
-    if (previous && (JSON.parse(previous.body) as Lesson).application === body.application) body = createLesson(
-      o.id, variant + 1, level === "Expert" ? 4 : lessonLevels.indexOf(level), undefined, prefs.context,
-    );
+    ) : [],
+  ]);
+  if (seen.length || previous.length) {
+    const answered = new Set(seen.map(({ kind }) => kind));
+    const prior = previous[0] ? JSON.parse(previous[0].body) as Lesson : null;
+    for (let step = 0; step < 12; step++) {
+      const candidate = createLesson(o.id, variant + step, difficultyScore, undefined, prefs.context);
+      if (candidate.application === prior?.application ||
+          answered.has(evidenceKey(o.id, candidate.scenario, candidate.choices))) continue;
+      body = candidate;
+      break;
+    }
   }
   const studioId = createHash("sha256")
     .update(JSON.stringify([body, v?.attempts ?? 0, dayIST()]))
@@ -318,6 +340,7 @@ export async function answer(
   owner: string,
   id: string,
   choice: number,
+  award = true,
 ) {
   const [row] = await tx.rows<{ body: string }>(
     "SELECT body FROM lessons JOIN assignments ON assignments.lesson=lessons.id WHERE id=? AND owner=? AND status='approved'",
@@ -331,7 +354,7 @@ export async function answer(
     "SELECT id FROM attempts WHERE owner=? AND lesson=? AND correct=1",
     [owner, id],
   );
-  if (done) return { ok: true, reason: lesson.reason, earned: 0 };
+  if (done) return { ok, reason: lesson.reason, earned: 0 };
   const [m] = await tx.rows<Mastery>(
     "SELECT * FROM mastery WHERE owner=? AND objective=?",
     [owner, lesson.objective],
@@ -347,17 +370,18 @@ export async function answer(
     Number(ok),
     day,
   ]);
+  const independent = await claimExercise(tx, owner, lesson.objective, lesson.scenario, lesson.choices);
   await recordEvidence(tx, owner, lesson.objective, {
-    correct: ok, level: lesson.difficulty, assisted: Boolean(support),
+    correct: ok, level: lesson.difficulty, assisted: Boolean(support), repeated: !independent,
   });
   let earned = 0;
-  if (ok) {
+  if (ok && award) {
     const event = "lesson/" + lesson.objective;
     const [prior] = await tx.rows(
       "SELECT event FROM xp WHERE owner=? AND event=?",
       [owner, event],
     );
-    const revision = !!prior && !!m && m.review <= day;
+    const revision = !!prior && !!m && m.review <= day && independent && !support;
     const key = revision ? "review/" + lesson.objective + "/" + day : event;
     if (!prior || revision) {
       const [setting] = await tx.rows<{ value: string }>(

@@ -5,6 +5,7 @@ import { DomainError, transaction, type Tx } from "./db";
 import { objectives, dayIST, streakOf } from "./curriculum";
 import { createLesson } from "./lessons";
 import { challengeObjective, lessonLevels, levelForScore, recommendObjective, recordEvidence, type LessonLevel, type Mastery } from "./learning";
+import { claimExercise } from "./exercise-evidence";
 import { companies } from "./market";
 import { marketEvent } from "./providers";
 import { learningContexts } from "./onboarding";
@@ -142,15 +143,16 @@ async function generate(
   prefs: Prefs,
   mastery: Mastery[],
 ): Promise<Plan> {
-  const [learned, last, activity] = await Promise.all([
+  const [learned, last, mistakes] = await Promise.all([
     tx.rows<{ event: string }>(
       "SELECT event FROM xp WHERE owner=? AND event LIKE 'lesson/%'", [owner],
     ),
     tx.rows<{ plan: string; result: string | null }>(
       "SELECT plan,result FROM daily_sessions WHERE owner=? AND day<? ORDER BY day DESC LIMIT 3", [owner, day],
     ),
-    tx.rows<{ created: string }>(
-      "SELECT DISTINCT created FROM xp WHERE owner=? ORDER BY created DESC LIMIT 14", [owner],
+    tx.rows<{ kind: string }>(
+      "SELECT kind FROM activities WHERE owner=? AND kind LIKE 'miss/%' AND day BETWEEN ? AND ? ORDER BY day DESC,kind LIMIT 8",
+      [owner, new Date(Date.parse(day) - 7 * 86400000).toISOString().slice(0, 10), day],
     ),
   ]);
   const completed = new Set(learned.map((r) => r.event.slice(7)));
@@ -166,8 +168,9 @@ async function generate(
       if (!recentPractice.has(id)) recentPractice.set(id, correct);
   }
   const weakest = mastery.find((item) => item.score <= 1 && item.review <= day);
-  const missed = objectives.find((item) => recentPractice.get(item.id) === false);
-  const activeDays = streakOf(activity.map((r) => r.created), day);
+  const lastMiss = mistakes[0]?.kind.slice(5);
+  const missed = objectives.find((item) => item.id === lastMiss) ??
+    objectives.find((item) => recentPractice.get(item.id) === false);
   const optionalChallenge = challengeObjective(mastery);
   const practiceDifficulty = weakest || missed || !mastery.length
     ? "Guided"
@@ -230,13 +233,17 @@ async function generate(
   }
   const questions = [practical];
   const minutes = Number(prefs.minutes || 20);
-  const count = minutes <= 5 ? 1 : weekly || minutes >= 30 ? 4 : minutes >= 20 && activeDays > 0 ? 3 : 2;
+  const count = minutes <= 5 ? 1 : minutes >= 25 ? 4 : minutes >= 15 ? 3 : 2;
+  let available = minutes - 2;
   const choices = [...new Set([review, next.id, ...mastery.map((m) => m.objective), ...completed])];
-  for (let i = 0; i < Math.min(choices.length, count); i++) {
+  for (let i = 0; i < choices.length && questions.length <= count; i++) {
     const id = choices[i];
     const score = skills.get(id) ?? 0;
-    const guided = recentPractice.get(id) === false || prefs.difficulty === "Guided";
+    const guided = id === missed?.id || recentPractice.get(id) === false || prefs.difficulty === "Guided";
     const level = levelForScore(guided ? Math.max(0, score - 1) : score);
+    const cost = level === "Expert" ? 3 : 2;
+    if (cost > available) continue;
+    available -= cost;
     const base = createLesson(
       id,
       (seed % 1000) + i,
@@ -464,6 +471,7 @@ export async function gradeDaily(
     if (q.objective) await recordEvidence(tx, owner, q.objective, {
       correct: picks[index] === q.correct,
       level: q.level ?? "Foundation",
+      repeated: !await claimExercise(tx, owner, q.objective, q.prompt, q.choices),
     });
   }
   const score = plan.questions.filter((q, i) => q.correct === picks[i]).length;

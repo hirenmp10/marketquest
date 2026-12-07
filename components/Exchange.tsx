@@ -59,7 +59,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
       draw = 0;
     for (const v of s.equity) {
       peak = Math.max(peak, v);
-      draw = Math.max(draw, (peak - v) / peak);
+      if (peak > 0) draw = Math.max(draw, (peak - v) / peak);
     }
     return (
       <>
@@ -145,9 +145,9 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
               <div className="allocation" key={sector}>
                 <div className="level-line">
                   <span>{sector}</span>
-                  <b>{((100 * v) / total).toFixed(1)}%</b>
+                  <b>{(total > 0 ? (100 * v) / total : 0).toFixed(1)}%</b>
                 </div>
-                <progress max={total} value={v} />
+                <progress max={Math.max(1, total)} value={v} />
               </div>
             ))}
           {Math.max(0, ...Object.values(sectors)) > total * 0.5 && (
@@ -384,7 +384,6 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
       </section>
       <Scenario />
       <News />
-      <Orders />
     </>
   );
 }

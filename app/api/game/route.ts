@@ -3,7 +3,7 @@ import { independentGameResults } from "@/lib/game-operations";
 import { prepareDaily, gradeDaily } from "@/lib/daily";
 import { observations } from "@/lib/observations";
 import { getHeadlines } from "@/lib/news";
-import { readCommand } from "@/lib/request";
+import { isolatedReviewOrigin, readCommand } from "@/lib/request";
 import { administer } from "@/lib/admin";
 import { NextRequest, NextResponse } from "next/server";
 import { z, ZodError } from "zod";
@@ -14,6 +14,7 @@ import { previewKeyMatches, PreviewKeyRequired } from "@/lib/preview";
 import { hostedAccount, identify, ProductionAdmissionRequired, rate } from "@/lib/identity";
 import { assign, answer, lessonHint, seed } from "@/lib/lessons";
 import { lessonLevels } from "@/lib/learning";
+import { coach, coachFeedback, coachQuestion, coachSubmission, matchCoachTopics } from "@/lib/coach";
 import { orderInput, place, cancel } from "@/lib/trading";
 import { companies } from "@/lib/market";
 import { snapshot } from "@/lib/state";
@@ -285,6 +286,12 @@ async function action(tx: Tx, id: string, op: string, data: unknown, privateLear
       );
       return null;
     }
+    case "coach":
+      return coach(tx, id, coachQuestion.parse(data));
+    case "coachAnswer": {
+      const { id: exercise, choice } = coachSubmission.parse(data);
+      return coachFeedback(tx, id, exercise, choice);
+    }
     case "mentor": {
       const p = z
         .object({
@@ -295,6 +302,16 @@ async function action(tx: Tx, id: string, op: string, data: unknown, privateLear
           cloudConsent: z.union([z.boolean(), z.literal(geminiPilotConsent)]).optional(),
         })
         .parse(data);
+      if (process.env.NEXT_PUBLIC_GEMINI_PILOT !== "true") {
+        const topics = matchCoachTopics(p.previousQuestion ?? "").slice(0, 3).map(({ topic }) => topic.id);
+        const reply = await coach(tx, id, coachQuestion.parse({
+          question: p.question,
+          learning: p.context,
+          topics,
+          ...(p.style === "In detail" ? { level: "Expert" } : {}),
+        }));
+        return { source: "Offline reference mentor", topic: "title" in reply ? reply.title : "", text: reply.text };
+      }
       let topic = "Needs and wants";
       let mastery: string[] = [];
       let portfolio = "Portfolio context is off.";
@@ -368,6 +385,7 @@ export async function POST(req: NextRequest) {
     const origin = req.headers.get("origin");
     if (
       origin &&
+      !isolatedReviewOrigin(origin) &&
       (process.env.APP_ORIGIN
         ? origin !== process.env.APP_ORIGIN
         : ![
@@ -420,7 +438,7 @@ export async function POST(req: NextRequest) {
     let result: unknown =
       op === "state" ||
       (op === "delete" && verified && data === "DELETE") ||
-      (op !== "mentor" && independentGameResults.has(op))
+      (op !== "mentor" && op !== "coach" && independentGameResults.has(op))
         ? null
         : await transaction((tx) => action(tx, id, op, data, privateLearning));
     if (op === "daily") {
@@ -451,7 +469,7 @@ export async function POST(req: NextRequest) {
             )
           : fallback;
     }
-    if (op === "mentor") {
+    if (op === "mentor" && process.env.NEXT_PUBLIC_GEMINI_PILOT === "true") {
       const q = z
         .object({
           question: z.string().trim().min(2).max(600),

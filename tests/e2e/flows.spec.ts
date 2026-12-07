@@ -6,7 +6,8 @@ test("guest onboarding, learning, trading, lab, league and deletion", async ({
   await expect(
     page.getByRole("heading", { name: "Adventure dashboard." }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Open profile", exact: true }).click();
+  await page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "More", exact: true }).click();
+  await page.getByRole("link", { name: /Profile & settings/ }).click();
   await page.getByLabel("Display name").fill("Asha");
   await page.getByLabel("I am 18 or older").check();
   await page.getByLabel("Share my nickname").check();
@@ -31,11 +32,11 @@ test("guest onboarding, learning, trading, lab, league and deletion", async ({
   await page.goto("/market");
   await page.getByRole("button", { name: "Review buy order" }).click();
   await page.getByRole("button", { name: "Confirm order" }).click();
-  await expect(page.getByRole("cell", { name: "filled" })).toBeVisible();
+  await expect(page.getByText(/Virtual order recorded/)).toBeVisible();
   await page.getByRole("button", { name: "Sell", exact: true }).click();
   await page.getByRole("button", { name: "Review sell order" }).click();
   await page.getByRole("button", { name: "Confirm order" }).click();
-  await expect(page.getByRole("cell", { name: "filled" })).toHaveCount(2);
+  await expect(page.getByText(/Virtual order recorded/)).toBeVisible();
   await page.getByRole("button", { name: "Buy", exact: true }).click();
   await page.getByLabel("Shares", { exact: true }).fill("100000");
   await page.getByRole("button", { name: "Review buy order" }).click();
@@ -45,6 +46,7 @@ test("guest onboarding, learning, trading, lab, league and deletion", async ({
   ).toBeAttached();
   await page.getByRole("button", { name: "Close dialog" }).click();
   await page.goto("/portfolio");
+  await expect(page.getByRole("cell", { name: "filled" })).toHaveCount(2);
   await expect(page.getByText(/Your wallet is all virtual cash/)).toBeVisible();
   await page.goto("/lab");
   await page.getByRole("button", { name: "Compound interest" }).click();
@@ -142,6 +144,8 @@ test("reserves and cancels a limit order, saves a hypothetical expense and reads
   await page.getByLabel("Limit price").fill("1");
   await page.getByRole("button", { name: "Review buy order" }).click();
   await page.getByRole("button", { name: "Confirm order" }).click();
+  await expect(page.getByText(/Virtual order recorded/)).toBeVisible();
+  await page.getByRole("link", { name: "Portfolio & orders" }).click();
   const pending = page.getByRole("row").filter({ hasText: "pending" });
   await expect(pending).toBeVisible();
   await pending.getByRole("button", { name: "Cancel" }).click();
@@ -154,7 +158,7 @@ test("reserves and cancels a limit order, saves a hypothetical expense and reads
   await expect(page.getByText(/This month’s total is ₹123.45/)).toBeVisible();
   await page.goto("/mentor");
   await page.getByLabel("Your question").fill("What is compound interest?");
-  await page.getByRole("button", { name: "Ask mentor" }).click();
+  await page.getByRole("button", { name: "Ask Coach" }).click();
   await expect(page.locator(".callout")).toContainText("interest");
 });
 test("secondary workflows fit a phone and expose text headings", async ({
@@ -167,7 +171,7 @@ test("secondary workflows fit a phone and expose text headings", async ({
     ["lab", "Finance lab"],
     ["quests", "Your quests"],
     ["friends", "Friends league"],
-    ["mentor", "Finance mentor"],
+    ["mentor", "Finance Coach"],
     ["profile", "Set up your adventure"],
     ["legal", "Terms & privacy"],
   ]) {
@@ -216,16 +220,15 @@ test("mentor keeps follow-ups and offers a fresh conversation", async ({
 }) => {
   await page.goto("/mentor");
   await page.getByLabel("Your question").fill("How can I budget my allowance?");
-  await page.getByRole("button", { name: "Ask mentor" }).click();
+  await page.getByRole("button", { name: "Ask Coach" }).click();
   const conversation = page.getByRole("region", { name: "Conversation" });
   await expect(conversation).toContainText("How can I budget my allowance?");
   await page
     .getByLabel("Ask a follow-up")
     .fill("Can you explain that in steps?");
-  await page.getByLabel("Teaching style").selectOption("Step by step");
-  await page.getByRole("button", { name: "Ask mentor" }).click();
+  await page.getByRole("button", { name: "Ask Coach" }).click();
   await expect(conversation.getByRole("article")).toHaveCount(2);
-  await expect(conversation).toContainText("Offline reference mentor");
+  await expect(conversation).toContainText("Your first budget");
   await page.getByRole("button", { name: "Start a new conversation" }).click();
   await expect(conversation).toHaveCount(0);
 });
@@ -248,4 +251,32 @@ test("install action only appears when the browser offers installation", async (
     page.getByText("Open MarketQuest from the new app icon."),
   ).toBeVisible();
   await expect(page.getByText("Running as an installed app")).toHaveCount(0);
+});
+
+test("coach carries an Academy topic through an expert question and exact corrective feedback", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/learn");
+  await page.getByRole("button", { name: /Savings Village/ }).click();
+  await page.getByRole("button", { name: /Compound interest/ }).click();
+  await page.getByRole("button", { name: "Ask Coach about this topic" }).click();
+  await page.getByRole("button", { name: "Continue from Compound interest" }).click();
+  await expect(page.getByRole("region", { name: "Conversation" })).toContainText("Compound interest · Foundation");
+  await page.getByRole("button", { name: "Give me a harder question" }).click();
+  const quiz = page.getByRole("group").filter({ hasText: /A fictional deposit/ });
+  const scenario = await quiz.locator("legend").innerText();
+  const principal = Number(scenario.match(/₹(\d+)/)?.[1]);
+  const correct = Math.round(principal * 1.21);
+  const wrong = quiz.locator("label").filter({ hasNotText: String(correct) }).first();
+  const chosen = (await wrong.innerText()).trim();
+  await wrong.getByRole("radio").check();
+  await page.getByRole("button", { name: "Check practice answer" }).click();
+  await expect(page.locator(".coach-practice")).toContainText("You chose " + chosen);
+  await expect(page.locator(".coach-practice")).toContainText(String(correct));
+  await page.getByRole("button", { name: "Why is my answer wrong?" }).click();
+  await expect(page.locator(".coach-practice")).toContainText("second 10%");
+  await page.getByRole("button", { name: "Practise independently" }).click();
+  const followUp = page.locator(".coach-practice legend");
+  await expect(followUp).toBeVisible();
+  await expect(followUp).not.toHaveText(scenario);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });

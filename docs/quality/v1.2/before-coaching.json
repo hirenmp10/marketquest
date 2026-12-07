@@ -1,0 +1,14 @@
+[
+  {
+    "question": "Explain compound interest with an Indian example",
+    "answer": "Saving regularly builds a buffer for unexpected costs. Simple interest earns on principal alone. Compound interest also earns on accumulated interest. Rising prices reduce the purchasing power of money. Small regular transfers can turn saving into a habit. Choose a feasible amount and review it when other expenses change."
+  },
+  {
+    "question": "How does an ETF differ from a mutual fund?",
+    "answer": "Shares represent ownership, bonds represent lending and mutual funds pool investments. A SIP is a schedule of contributions. Diversification spreads exposure but cannot guarantee a gain. Saving generally prioritizes stability and access. Investing exposes capital to uncertain outcomes for a potential future return."
+  },
+  {
+    "question": "How do tidal turbines work?",
+    "answer": "A market order seeks an available price. A limit order sets the worst acceptable price but may never fill. Volume counts units exchanged. Candle bodies show open and close, wicks show extremes. Patterns cannot promise direction. A market order accepts an available execution price. A buy limit sets a maximum and a sell limit a minimum. A limit order may stay unfilled."
+  }
+]

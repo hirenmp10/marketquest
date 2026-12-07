@@ -10,17 +10,17 @@ import { Island, useGame } from "./shared";
 import { type View } from "./navigation";
 
 const tour: { title: string; view: View; text: string; action?: string; anchor?: string }[] = [
-  { title: "Welcome to MarketQuest", view: "home", text: "Learn personal finance, investing and business. Practise trading, complete daily challenges, earn XP and unlock new worlds. Everything in the virtual market is fictional and uses no real money." },
+  { title: "Welcome to MarketQuest", view: "home", text: "Learn personal finance, investing and business. Practise trading, complete daily challenges, earn XP and explore all 12 worlds. Everything in the virtual market is fictional and uses no real money." },
   { title: "Make it yours", view: "home", text: "Choose what to learn and how much time you want to spend. You can change your preferences later." },
   { title: "Dashboard", anchor: "progress", view: "home", text: "See your learning progress, streak, XP and virtual portfolio." },
   { title: "Academy", anchor: "worlds", view: "learn", text: "Explore 12 learning worlds. Try an optional placement check or start with a foundational lesson." },
   { title: "Market simulator", anchor: "market-chart", view: "market", text: "Compare fictional companies and practise buying or selling using your virtual wallet." },
   { title: "Portfolio", anchor: "wallet", view: "portfolio", text: "Compare your holdings, gains and losses, and see the cash available for your next decision." },
   { title: "Finance lab", anchor: "calculators", view: "lab", text: "Use calculators to explore savings, compound interest and other money decisions." },
-  { title: "Quests", anchor: "daily", view: "quests", text: "Find your daily challenge, revision and other practice activities." },
+  { title: "Quests", anchor: "daily", view: "quests", text: "In Learn, switch to Daily practice & quests for revision and activities." },
   { title: "Friends league", anchor: "friends", view: "friends", text: "Eligible adults can opt into a private learning league. Sharing is optional." },
-  { title: "AI mentor", anchor: "mentor", view: "mentor", text: "Ask for an explanation of a finance concept. This pilot uses reference-guided answers with cloud AI turned off." },
-  { title: "Profile and settings", anchor: "preferences", view: "profile", text: "Manage learning preferences, reminders, privacy and account security." },
+  { title: "Finance Coach", anchor: "mentor", view: "mentor", text: "Open Coach to ask about a concept or practise a specific skill. Answers draw on the reviewed curriculum." },
+  { title: "Profile and settings", anchor: "preferences", view: "profile", text: "Open More, then Profile & settings, to manage learning preferences, reminders and account security." },
   { title: "Try your first lesson", view: "learn", text: "Choose the highlighted lesson in Money Explorer. Read the example and try the question when you’re ready.", action: "Go to the Academy", anchor: "lesson" },
   { title: "Explore your virtual wallet", view: "portfolio", text: "The starting ₹1,00,000 is practice money. Find Available cash, then compare it with the value of your holdings.", action: "View your portfolio", anchor: "wallet" },
   { title: "Explore a company and a sample trade", view: "market", text: "Select the highlighted company and inspect its price chart. In the trade ticket, selecting Buy and entering three shares at ₹100 would preview a ₹300 cost before fees. Only submitting an order places a virtual trade.", action: "Explore fictional companies", anchor: "company" },

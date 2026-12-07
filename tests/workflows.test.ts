@@ -55,6 +55,7 @@ it("offers assessments before lessons and grants mastery and the world reward on
   expect(failed.score).toBe(0);
   expect(failed.review.length).toBe(12);
   const second = await transaction((tx) => startAssessment(tx, learner, 1));
+  await transaction((tx) => tx.run("UPDATE assessments SET questions=? WHERE id=?", [privateExam.questions, second.id]));
   const [r] = await transaction((tx) =>
     tx.rows<{ questions: string }>(
       "SELECT questions FROM assessments WHERE id=?",
@@ -80,7 +81,8 @@ it("offers assessments before lessons and grants mastery and the world reward on
   expect(rows).toHaveLength(1);
   const mastery = await transaction((tx) =>
     tx.rows<{ score: number }>("SELECT score FROM mastery WHERE owner=?", [learner]));
-  expect(mastery.map((m) => m.score)).toEqual([3, 3, 3, 3, 3, 3]);
+  expect(mastery).toHaveLength(6);
+  expect(mastery.every((m) => m.score === 0)).toBe(true);
 });
 it("limits collaborative tasks to group members, one quiz per week and a balanced hypothetical budget", async () => {
   await transaction((tx) => groupAction(tx, learner, "create", "Campus lab"));

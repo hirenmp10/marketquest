@@ -1,7 +1,6 @@
 "use client";
 import {
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
   Check,
   ChevronRight,
@@ -9,7 +8,6 @@ import {
   Flame,
   Flag,
   Layers3,
-  Map,
   Mountain,
   Route,
   Sparkles,
@@ -33,6 +31,7 @@ export default function Home() {
   const val = s.equity.at(-1)!;
   const achieved = new Set([...s.completed, ...s.mastery.filter((item) => item.score >= 3).map((item) => item.objective)]);
   const done = [...achieved].filter((x) => x.startsWith(world.id + "-")).length;
+  const allCovered = achieved.size === objectives.length;
   const challenge = objectives.find((item) => item.id === s.challenge);
   const revision = s.mastery
     .filter((m) => m.review <= s.today)
@@ -130,7 +129,7 @@ export default function Home() {
                 ". Develop this skill through a practical scenario."}
           </p>
           <button className="primary" onClick={() => start()}>
-            {done ? "Continue learning" : "Start learning"}
+            {allCovered ? "Review next topic" : done ? "Continue learning" : "Start learning"}
             <ArrowRight size={16} />
           </button>
         </div>
@@ -151,22 +150,14 @@ export default function Home() {
           <Target size={22} />
         </span>
         <div>
-          <h2>
-            {s.profile.onboarded
-              ? "Your daily challenge"
-              : "Set your learning goal"}
-          </h2>
-          <p>
-            {s.profile.onboarded
-              ? "Practise, review, and apply one money skill."
-              : "Choose what you want to learn and how much time you have."}
-          </p>
+          <h2>Today’s learning plan</h2>
+          <p>{s.studyPlan.minutes} minutes · practise a topic and revisit what’s due.</p>
         </div>
         <button
           className="secondary"
-          onClick={() => go(s.profile.onboarded ? "quests" : "profile")}
+          onClick={() => go("quests")}
         >
-          {s.profile.onboarded ? "Open quests" : "Set up profile"}{" "}
+          Open daily practice{" "}
           <ArrowRight size={16} />
         </button>
       </section>
@@ -295,17 +286,8 @@ export default function Home() {
             <span className="heading-icon">
               <Flag size={18} />
             </span>
-            <h2>Daily quests</h2>
-            <TextLink onClick={() => go("quests")}>View all</TextLink>
+            <h2>Finance lab practice</h2>
           </div>
-          <button className="quickrow" onClick={() => start()}>
-            <Target />
-            <span className="grow">
-              <b>{next.title}</b>
-              <small>Complete a learning scenario</small>
-            </span>
-            <ChevronRight size={18} />
-          </button>
           <button
             className="quickrow"
             onClick={() => {
@@ -369,18 +351,6 @@ export default function Home() {
               <ChevronRight size={16} />
             </button>
           )}
-          <button className="quickrow" onClick={() => go("friends")}>
-            <Map />
-            <span className="grow">
-              <b>Friends league</b>
-              <small>
-                {s.groups.length
-                  ? s.groups.length + " private leagues"
-                  : "Learn together in a private league"}
-              </small>
-            </span>
-            <ArrowUpRight size={16} />
-          </button>
         </section>
       </div>
     </>
