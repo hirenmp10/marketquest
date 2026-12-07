@@ -1,5 +1,16 @@
 # MarketQuest release checkpoint
 
+## Educational effectiveness review
+
+The V1.2 audit exercised 21 scripted synthetic learner journeys, sampled
+all 61 objectives across the four difficulty levels, and used six weeks
+of controlled dates. The review branch addresses a credit-card payoff
+rounding defect, resolved-error revision, access to worked examples,
+goal-aware recommendations, selected Coach intents, and same-day guessing
+as a route to recorded Expert mastery. Advanced material remains open at
+all levels. The findings about question variety and human learning outcomes
+remain separate release decisions. Production remains on V1.2.0.
+
 ## V1.2 quality candidate
 
 The [V1.2 review](quality/v1.2/REVIEW.md) records the route inventory,

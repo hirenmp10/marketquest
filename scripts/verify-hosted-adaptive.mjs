@@ -241,6 +241,8 @@ async function verify() {
     const retake = await grade(guard, 5);
     assert.equal(retake.result.rewards, 0);
     assert.equal(retake.state.mastery.find((item) => item.objective === "5-5").score, 3);
+    // Treat the subsequent independent Expert case as a due review in this fixture.
+    await sql`update mastery set review=${initial.today} where owner=${guard.id} and objective='5-5'`;
     const { result: expert } = await command("lesson", guard.token, {
       objective: "5-5",
       level: "Expert",

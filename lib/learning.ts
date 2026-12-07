@@ -26,16 +26,28 @@ export const levelForScore = (score: number) =>
         ? "Practice"
         : "Foundation";
 
-export function recommendObjective(mastery: Mastery[], completed: string[]) {
+const goalWorlds: Record<string, number[]> = {
+  "Manage my allowance": [1, 2, 3],
+  "Build a savings habit": [2, 1, 3],
+  "Understand markets": [5, 6, 9, 8, 10],
+  "Learn business basics": [11, 7],
+};
+
+export function recommendObjective(mastery: Mastery[], completed: string[], goal?: string) {
   const skills = new Map(mastery.map((m) => [m.objective, m.score]));
   const done = new Set([
     ...completed,
     ...mastery.filter((m) => m.score >= 3).map((m) => m.objective),
   ]);
   const remaining = objectives.filter((o) => !done.has(o.id));
-  const candidates = remaining.filter(
+  const ready = remaining.filter(
     (o) => !prerequisiteIds[o.id] || done.has(prerequisiteIds[o.id]),
   );
+  const preferred = goal && Object.hasOwn(goalWorlds, goal) ? goalWorlds[goal] : [];
+  const focused = preferred
+    .map((world) => ready.filter((objective) => objective.world === world))
+    .find((world) => world.length);
+  const candidates = focused ?? ready;
   // Continue in a subject with some demonstrated knowledge when one is ready.
   const engaged = new Set(
     mastery.filter((m) => m.score >= 1).map((m) => m.objective.split("-")[0]),
@@ -44,7 +56,7 @@ export function recommendObjective(mastery: Mastery[], completed: string[]) {
     candidates.find((o) => (skills.get(o.id) ?? 0) > 0) ??
     candidates.find((o) => engaged.has(String(o.world))) ??
     candidates[0] ??
-    remaining[0] ??
+    ready[0] ?? remaining[0] ??
     objectives.find((item) => item.id === [...mastery].sort((a, b) =>
       a.review.localeCompare(b.review) || a.score - b.score,
     )[0]?.objective) ??
@@ -81,11 +93,19 @@ export async function recordEvidence(
   );
   const date = evidence.date ?? new Date();
   const previous = prior?.score ?? 0;
+  const due = prior && prior.review <= dayIST(date);
+  // Access to Expert material is always open. The recorded Expert tier includes
+  // an independent recall check after the learner has reached Mastery.
+  const earlyExpertCheck = Boolean(
+    evidence.correct && !evidence.assisted && evidence.level === "Expert" &&
+    previous === 3 && !due,
+  );
   const cap = Math.min(
     lessonLevels.indexOf(evidence.level) + 1,
     evidence.assisted ? 2 : 4,
+    previous === 3 && due ? 4 : 3,
   );
-  const recall = prior && previous >= 2 && prior.review <= dayIST(date) ? 2 : 1;
+  const recall = previous >= 2 && due ? 2 : 1;
   const score = evidence.correct
     ? Math.max(
         previous,
@@ -93,9 +113,11 @@ export async function recordEvidence(
       )
     : previous;
   const next = reviewDay(evidence.correct ? score : 0, date);
-  const strength = evidence.demonstrated ? Math.max(3, cap) : cap;
+  const strength = evidence.level === "Expert" && !evidence.assisted
+    ? 4
+    : evidence.demonstrated ? Math.max(3, cap) : cap;
   const keepReview = prior && (
-    evidence.correct ? strength < previous : prior.review < next
+    evidence.correct ? earlyExpertCheck || strength < previous : prior.review < next
   );
   const review = keepReview ? prior.review : next;
   if (!evidence.correct)

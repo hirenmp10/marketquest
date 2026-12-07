@@ -201,7 +201,7 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
     ).length,
     completed,
     mastery,
-    next: recommendObjective(mastery, completed).id,
+    next: recommendObjective(mastery, completed, prefs.goal).id,
     challenge: challengeObjective(mastery),
     market,
     wallet,

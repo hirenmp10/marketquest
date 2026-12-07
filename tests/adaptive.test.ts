@@ -96,6 +96,15 @@ it("keeps placement optional and records evidence per topic without creating les
   ).toEqual([]);
 });
 
+it("prioritizes ready topics in an explicitly selected learning goal", () => {
+  const placement = [{ objective: "10-1", score: 1, attempts: 1, review: "2026-12-12" }];
+  expect(recommendObjective(placement, [], "Manage my allowance").id).toBe("1-1");
+  expect(recommendObjective(placement, [], "Build a savings habit").id).toBe("2-1");
+  expect(recommendObjective(placement, [], "Understand markets").id).toBe("5-1");
+  expect(recommendObjective(placement, [], "Learn business basics").id).toBe("11-1");
+  expect(recommendObjective(placement, []).id).toBe("10-1");
+});
+
 it("keeps demonstrated mastery after mistakes and hints, while using delayed recall", async () => {
   const owner = await learner();
   const day = new Date("2026-12-05T10:00:00Z");
@@ -264,6 +273,13 @@ it("advances mastery over several weeks and schedules earned review intervals", 
     score: 3,
     review: "2026-12-15",
   });
+  for (let question = 0; question < 5; question++) {
+    await evidence("2026-12-08", "Expert");
+  }
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 3,
+    review: "2026-12-15",
+  });
   await evidence("2026-12-15", "Expert");
   expect(await objectiveMastery(owner, "5-5")).toMatchObject({
     score: 4,
@@ -283,6 +299,37 @@ it("advances mastery over several weeks and schedules earned review intervals", 
     score: 4,
     review: "2027-01-22",
   });
+});
+
+it("removes obsolete daily mistake guidance after an independent Academy correction", async () => {
+  const owner = await learner();
+  try {
+    vi.setSystemTime(new Date("2026-12-05T11:00:00Z"));
+    await transaction((tx) => tx.run(
+      "INSERT INTO mastery VALUES(?,?,?,?,?)", [owner, "2-4", 4, 4, "2026-12-04"],
+    ));
+    const first = await prepareDaily(owner);
+    const [saved] = await transaction((tx) => tx.rows<{ plan: string }>(
+      "SELECT plan FROM daily_sessions WHERE owner=? AND day=?", [owner, first.day],
+    ));
+    const questions = JSON.parse(saved.plan).questions as { objective?: string; correct: number }[];
+    expect(questions.some((question) => question.objective === "2-4")).toBe(true);
+    await transaction((tx) => gradeDaily(tx, owner, first.day, questions.map((question) =>
+      question.objective === "2-4" ? (question.correct + 1) % 3 : question.correct,
+    )));
+    vi.setSystemTime(new Date("2026-12-06T11:00:00Z"));
+    const prepared = await prepareDaily(owner, new Date(), false);
+    expect(prepared.revisionReason).toContain("missed recently");
+    const correction = await transaction((tx) => assign(tx, owner, "2-4", { level: "Expert", fresh: true }));
+    const [lesson] = await transaction((tx) => tx.rows<{ body: string }>(
+      "SELECT body FROM lessons WHERE id=?", [correction.id],
+    ));
+    await transaction((tx) => answer(tx, owner, correction.id, JSON.parse(lesson.body).correct));
+    expect((await prepareDaily(owner)).revisionReason).not.toContain("missed recently");
+    expect((await objectiveMastery(owner, "2-4")).score).toBe(4);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("varies offline practical exercises and fictional companies across four weeks", async () => {

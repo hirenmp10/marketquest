@@ -131,9 +131,9 @@ const readMastery = (tx: Tx, owner: string) => tx.rows<Mastery>(
   "SELECT objective,score,attempts,review FROM mastery WHERE owner=? ORDER BY review,score,objective",
   [owner],
 );
-function learningKey(mastery: Mastery[], prefs: Prefs) {
+function learningKey(mastery: Mastery[], prefs: Prefs, activeMisses: string[]) {
   return createHash("sha256").update(JSON.stringify([
-    mastery, prefs.minutes, prefs.topics, prefs.goal, prefs.difficulty, prefs.level, prefs.context,
+    mastery, activeMisses, prefs.minutes, prefs.topics, prefs.goal, prefs.difficulty, prefs.level, prefs.context,
   ])).digest("hex");
 }
 async function generate(
@@ -142,35 +142,23 @@ async function generate(
   day: string,
   prefs: Prefs,
   mastery: Mastery[],
+  activeMisses: string[],
 ): Promise<Plan> {
-  const [learned, last, mistakes] = await Promise.all([
+  const [learned, last] = await Promise.all([
     tx.rows<{ event: string }>(
       "SELECT event FROM xp WHERE owner=? AND event LIKE 'lesson/%'", [owner],
     ),
-    tx.rows<{ plan: string; result: string | null }>(
-      "SELECT plan,result FROM daily_sessions WHERE owner=? AND day<? ORDER BY day DESC LIMIT 3", [owner, day],
-    ),
-    tx.rows<{ kind: string }>(
-      "SELECT kind FROM activities WHERE owner=? AND kind LIKE 'miss/%' AND day BETWEEN ? AND ? ORDER BY day DESC,kind LIMIT 8",
-      [owner, new Date(Date.parse(day) - 7 * 86400000).toISOString().slice(0, 10), day],
+    tx.rows<{ plan: string }>(
+      "SELECT plan FROM daily_sessions WHERE owner=? AND day<? ORDER BY day DESC LIMIT 3", [owner, day],
     ),
   ]);
   const completed = new Set(learned.map((r) => r.event.slice(7)));
-  const next = recommendObjective(mastery, [...completed]);
+  const next = recommendObjective(mastery, [...completed], prefs.goal);
   const skills = new Map(mastery.map((item) => [item.objective, item.score]));
   const recent = last.map((r) => (JSON.parse(r.plan) as Plan).review);
-  const recentPractice = new Map<string, boolean>();
-  for (const session of last) {
-    const current = new Map<string, boolean>();
-    for (const { objective: id, correct } of (session.result ? JSON.parse(session.result) as Result : null)?.practice ?? [])
-      current.set(id, (current.get(id) ?? true) && correct);
-    for (const [id, correct] of current)
-      if (!recentPractice.has(id)) recentPractice.set(id, correct);
-  }
+  const outstanding = new Set(activeMisses);
   const weakest = mastery.find((item) => item.score <= 1 && item.review <= day);
-  const lastMiss = mistakes[0]?.kind.slice(5);
-  const missed = objectives.find((item) => item.id === lastMiss) ??
-    objectives.find((item) => recentPractice.get(item.id) === false);
+  const missed = objectives.find((item) => item.id === activeMisses[0]);
   const optionalChallenge = challengeObjective(mastery);
   const practiceDifficulty = weakest || missed || !mastery.length
     ? "Guided"
@@ -239,7 +227,7 @@ async function generate(
   for (let i = 0; i < choices.length && questions.length <= count; i++) {
     const id = choices[i];
     const score = skills.get(id) ?? 0;
-    const guided = id === missed?.id || recentPractice.get(id) === false || prefs.difficulty === "Guided";
+    const guided = outstanding.has(id) || prefs.difficulty === "Guided";
     const level = levelForScore(guided ? Math.max(0, score - 1) : score);
     const cost = level === "Expert" ? 3 : 2;
     if (cost > available) continue;
@@ -268,7 +256,7 @@ async function generate(
     "Compare this fictional business with one in a different sector. Name one risk diversification could reduce and one risk that would remain.",
   ][context < 0 ? seed % learningContexts.length : context];
   return {
-    learningKey: learningKey(mastery, prefs),
+    learningKey: learningKey(mastery, prefs, activeMisses),
     day,
     weekly,
     ...(weekly
@@ -320,9 +308,16 @@ export async function ensureDaily(
   if (existing?.opened || existing?.result) return { ...existing, prepared: false };
   const saved = existing ? JSON.parse(existing.plan) as Plan : null;
   if (saved && !saved.learningKey) return { ...existing, prepared: false };
-  const mastery = await readMastery(tx, owner);
-  if (saved?.learningKey === learningKey(mastery, prefs)) return { ...existing, prepared: false };
-  const plan = await generate(tx, owner, day, prefs, mastery);
+  const [mastery, mistakes] = await Promise.all([
+    readMastery(tx, owner),
+    tx.rows<{ kind: string }>(
+      "SELECT kind FROM activities WHERE owner=? AND kind LIKE 'miss/%' AND day BETWEEN ? AND ? ORDER BY day DESC,kind LIMIT 8",
+      [owner, new Date(Date.parse(day) - 7 * 86400000).toISOString().slice(0, 10), day],
+    ),
+  ]);
+  const activeMisses = [...new Set(mistakes.map(({ kind }) => kind.slice(5)))];
+  if (saved?.learningKey === learningKey(mastery, prefs, activeMisses)) return { ...existing, prepared: false };
+  const plan = await generate(tx, owner, day, prefs, mastery, activeMisses);
   if (existing) {
     await tx.run(
       "UPDATE daily_sessions SET plan=? WHERE owner=? AND day=? AND opened=0 AND result IS NULL",

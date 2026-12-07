@@ -20,6 +20,8 @@ test("guest onboarding, learning, trading, lab, league and deletion", async ({
   await page.getByRole("button", { name: "Start learning" }).click();
   const d = page.getByRole("dialog");
   await expect(d).toBeVisible();
+  await d.getByText("Worked Indian example", { exact: true }).click();
+  await expect(d.locator("details[open] p")).toBeVisible();
   // Work through the provided choices with feedback, as a learner can.
   for (let i = 0; i < 3; i++) {
     await d.locator(".answers button").nth(i).click();

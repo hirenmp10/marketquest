@@ -161,6 +161,10 @@ export default function Academy() {
             </Chip>
           </div>
           <p>{lesson.explanation}</p>
+          <details className="financials">
+            <summary>Worked Indian example</summary>
+            <p>{lesson.example}</p>
+          </details>
           <div className="callout">
             <b>Try the idea</b>
             <p>{lesson.application}</p>
@@ -224,12 +228,6 @@ export default function Academy() {
                   : "Give it another try"}
               </b>
               <p>{feedback.reason}</p>
-              {feedback.ok && (
-                <details>
-                  <summary>Worked Indian example</summary>
-                  <p>{lesson.example}</p>
-                </details>
-              )}
             </div>
           )}
           {feedback?.ok ? (

@@ -46,6 +46,12 @@ it("resolves objective aliases, Indian abbreviations, controlled typos and cross
   expect(compare.topics).toEqual(["5-3", "5-4"]);
   expect(compare.text).toContain("net asset value");
   expect(compare.text).not.toMatch(/\bSIP\b/);
+  expect((await ask(owner, { question: "How is an ETF different from a mutual fund?" })).text).toContain("net asset value");
+  expect((await ask(owner, { question: "What is a stock?" })).text).toContain("fraction of a company");
+  expect((await ask(owner, { question: "What is money?" })).text).toContain("accept in payment");
+  expect((await ask(owner, { question: "How can a profitable company run out of cash?" })).text).toContain("₹8,000 until the customer pays");
+  expect((await ask(owner, { question: "Does diversification erase market-wide losses?" })).text).toContain("can still lose value");
+  expect((await ask(owner, { question: "What is the difference between market capitalization and enterprise value?" })).text).toContain("₹120 crore");
   expect((await ask(owner, { question: "FD vs RD" })).text).toContain(
     "one lump sum",
   );
@@ -253,6 +259,8 @@ it("uses independently calculated INR and time values, including non-amortizing 
   expect(run("EMI calculator", [1000, 12, 2.5])).toBeNull();
   expect(run("Credit card repayment", [10000, 30, 250])).toBeNull();
   expect(run("Credit card repayment", [10000, 0, 3000])).toBe(4);
+  expect(run("Credit card repayment", [25220, 60, 9261])).toBe(3);
+  expect(run("Credit card repayment", [25220, 60, 9260.99])).toBe(4);
   expect(run("Break-even point", [100, 65, 30])).toBe(3);
   expect(run("Break-even point", [100, 30, 30])).toBeNull();
   expect(run("Insurance cover gap", [80000, 60000, 10000])).toBe(20000);
@@ -266,6 +274,12 @@ it("uses independently calculated INR and time values, including non-amortizing 
   expect(worked.text).toContain("Principal: ₹10,000.00");
   expect(worked.text).toContain("Interest earned: ₹12,100.00 − ₹10,000.00 = ₹2,100.00");
   expect(worked.text).toContain("Ending balance before taxes or fees: ₹12,100.00");
+  expect((await ask(owner, {
+    question: "How much interest will 10000 rupees earn if compounded at 10% for two years?",
+  })).text).toContain("₹2,100.00");
+  expect((await ask(owner, {
+    question: "What happens to ₹10,000 purchasing power after two years of inflation at 10%?",
+  })).text).toContain("₹8,264.46");
   const loan = await ask(owner, {
     question: "Calculate the total cost with a ₹500 upfront fee on a ₹10,000 loan at 0% for 10 months",
   });

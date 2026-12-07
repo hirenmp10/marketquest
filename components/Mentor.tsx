@@ -193,6 +193,7 @@ export default function Mentor() {
                 {["Adaptive", ...lessonLevels].map((level) => <option key={level}>{level}</option>)}
               </select>
             </label>
+            <small>Adaptive uses a foundational explanation until you opt in to using your saved learning progress.</small>
             <label className="check">
               <input type="checkbox" checked={learning} onChange={(event) => setLearning(event.target.checked)} />
               Use my learning progress and study preferences for this conversation

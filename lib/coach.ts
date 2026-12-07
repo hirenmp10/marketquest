@@ -2,6 +2,7 @@ import { z } from "zod";
 import { dayIST, objectives } from "./curriculum";
 import {
   prerequisiteIds,
+  reviewedCoachAnswers,
   teachingContrasts,
   topicAliases,
 } from "./coach-topics";
@@ -127,7 +128,7 @@ const isFollowUp = (text: string) =>
     text,
   );
 const chosenIntention = (question: string): Input["action"] => {
-  if (/\b(?:vs\.?|versus|differ(?:ence|s)?|compare)\b/i.test(question))
+  if (/\b(?:vs\.?|versus|differ(?:ent|ence|s)?|compare|the same as)\b/i.test(question))
     return "compare";
   if (/\b(?:expert|advanced|harder)\b.*\b(?:quiz|question|exercise|problem|challenge)\b/i.test(question))
     return "harder";
@@ -135,7 +136,7 @@ const chosenIntention = (question: string): Input["action"] => {
     return "simpler";
   if (/\b(?:explain|how does)\b/i.test(question) && /\b(?:example|illustration)\b/i.test(question))
     return "example";
-  if (/\d/.test(question) && /\bwhat (?:is|will|would) (?:the |my )?(?:interest|balance|ending|total|amount|emi|monthly payment)\b/i.test(question))
+  if (/\d/.test(question) && /\bwhat (?:is|will|would) (?:the |my )?(?:interest|balance|ending|total|amount|emi|monthly payment)\b|\bwhat happens to\b.*\bpurchasing power\b/i.test(question))
     return "calculation";
   if (
     /\b(?:calculate|calculation|how much|worked|step by step|cagr)\b/i.test(
@@ -163,8 +164,8 @@ const rupees = (n: number) =>
 
 const currencyPattern = "(?:₹|\\brs\\.?\\s*|\\binr\\s*)\\s*(-?[\\d,]+(?:\\.\\d+)?)";
 const currencyAmounts = (question: string) =>
-  [...question.matchAll(new RegExp(currencyPattern, "gi"))]
-    .map((match) => Number(match[1].replaceAll(",", "")));
+  [...question.matchAll(new RegExp(currencyPattern + "|\\b(-?[\\d,]+(?:\\.\\d+)?)\\s+rupees?\\b", "gi"))]
+    .map((match) => Number((match[1] ?? match[2]).replaceAll(",", "")));
 const durationWords = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const durationPattern = new RegExp(`(-?\\d+(?:\\.\\d+)?|\\b(?:${durationWords.join("|")}))\\s*(years?|yrs?|months?)\\b`, "gi");
 const durationNumber = (value?: string) => value &&
@@ -292,7 +293,10 @@ export async function coach(tx: Tx, owner: string, data: Input) {
       suggestions: [],
     };
   const matches = matchCoachTopics(question);
-  let topics = matches.map(({ topic }) => topic).slice(0, 3);
+  const reviewed = intent === "explain" || intent === "compare"
+    ? reviewedCoachAnswers.find(([pattern]) => pattern.test(question))
+    : undefined;
+  let topics = reviewed ? selectTopics([reviewed[1]]) : matches.map(({ topic }) => topic).slice(0, 3);
   if (!topics.length && (data.action || isFollowUp(question))) topics = prior;
   if (intent === "compare" && topics.length === 1 && isFollowUp(question)) {
     topics = [
@@ -350,7 +354,7 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     inTopicComparison[topics[0].id];
   if (
     (intent !== "compare" && topics.length > 1 && !data.action) ||
-    (intent === "compare" && topics.length < 2 && !comparison)
+    (intent === "compare" && topics.length < 2 && !comparison && !reviewed)
   ) {
     return {
       text:
@@ -406,7 +410,8 @@ export async function coach(tx: Tx, owner: string, data: Input) {
         : (contrast?.advanced ??
           topic.reference + "\n\nApply it · " + material.application);
   let text = explanation;
-  if (intent === "calculation" || /\bcagr\b/i.test(question))
+  if (reviewed) text = reviewed[2];
+  else if (intent === "calculation" || /\bcagr\b/i.test(question))
     text = worked(topic, question, data.variant);
   else if (intent === "example" || (intent === "simpler" && /\b(?:example|illustration)\b/i.test(question))) {
     const hasWorkedNumbers = ["2-3", "2-4", "2-5", "4-1"].includes(topic.id);

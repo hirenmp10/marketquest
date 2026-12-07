@@ -109,9 +109,14 @@ export const calculators: Calc[] = [
       if (p === 0) return 0;
       const monthly = r / 1200;
       if (a <= p * monthly) return NaN;
-      return monthly
-        ? Math.ceil(-Math.log1p((-p * monthly) / a) / Math.log1p(monthly))
-        : Math.ceil(p / a);
+      if (!monthly) return Math.ceil(p / a);
+      const term = -Math.log1p((-p * monthly) / a) / Math.log1p(monthly);
+      const whole = Math.round(term);
+      // A mathematically whole term can land a few floating-point units above it.
+      const tolerance = 4 * Number.EPSILON * Math.max(1, Math.abs(term));
+      return whole > 0 && Math.abs(term - whole) <= tolerance
+        ? whole
+        : Math.ceil(term);
     },
   },
   {

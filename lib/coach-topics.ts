@@ -9,7 +9,7 @@ export const topicAliases = [
     "savings target|financial goal",
   ],
   [
-    "saving habit|save regularly",
+    "saving habit|save regularly|why should i save|why save",
     "emergency fund|cash buffer|rainy day fund",
     "simple interest|simple intrest",
     "compound interest|compounding|compounded|cagr|compound annual growth rate",
@@ -37,7 +37,7 @@ export const topicAliases = [
     "investment returns|investment return|risk and return|expected return",
   ],
   [
-    "company ownership|share ownership|equity share|voting rights",
+    "company ownership|share ownership|equity share|voting rights|what is a stock|what is a share|what are stocks",
     "nse|bse|stock exchange",
     "nifty|sensex|index benchmark",
     "market cap|market capitalization|market capitalisation",
@@ -86,6 +86,38 @@ export const topicAliases = [
     "lifestyle inflation|responsible investing|lifestyle creep",
   ],
 ] as const;
+
+// Reviewed answers to common questions whose intent is narrower than a lesson title.
+export const reviewedCoachAnswers: readonly [RegExp, string, string][] = [
+  [/^what is money[?.! ]*$/i, "1-1",
+    "Money is something people accept in payment. It lets us trade without swapping goods directly, compare prices in the same unit, and keep some buying power for later. For example, ₹50 can pay for a bus ride today or be saved for another ride."],
+  [/^why (?:should i |do we )?save\b/i, "2-1",
+    "Saving sets money aside for a later need, so a surprise cost is less likely to force you to borrow. Saving ₹100 from each of five allowances leaves ₹500 for books or an unexpected trip."],
+  [/\bprofitable\b.*\brun out of cash\b|\bis revenue the same as cash flow\b/i, "7-3",
+    "Profit measures sales earned minus costs, while cash flow tracks money arriving and leaving. A shop earns ₹4,000 profit when it makes a ₹12,000 credit sale and pays ₹8,000 in costs, yet its cash falls ₹8,000 until the customer pays. It still needs cash on hand to pay bills."],
+  [/\brevenue growth\b.*\bprofit growth\b/i, "7-1",
+    "Profit depends on both sales and costs. If sales rise from ₹1,000 to ₹1,100 while costs rise from ₹800 to ₹950, sales grew 10% but profit fell from ₹200 to ₹150."],
+  [/\binflation\b.*\breal returns?\b/i, "2-5",
+    "A real return measures growth in what your money can buy. If ₹100 grows to ₹110 and a basket that cost ₹100 now costs ₹105, divide 1.10 by 1.05 and subtract 1. The money buys about 4.76% more."],
+  [/\bdiversification\b.*\b(?:all risk|market-wide losses|erase risk)\b/i, "9-1",
+    "Diversification reduces the effect of trouble at any one company or sector. A recession can hurt many different companies at once, so a diversified portfolio can still lose value. For example, holding several sectors can spread company risk while all of them remain exposed to higher borrowing costs."],
+  [/\b(?:market cap(?:itali[sz]ation)?|enterprise value)\b.*\b(?:enterprise value|market cap(?:itali[sz]ation)?)\b/i, "6-4",
+    "Market capitalization is the value of the company's common shares. A simplified enterprise value adds debt and subtracts cash to estimate the value of the operating business. A company with ₹100 crore in market cap, ₹30 crore in debt and ₹10 crore in cash has about ₹120 crore in enterprise value under that simplified calculation."],
+  [/\bfees?\b.*\b(?:long[- ]term returns?|two etfs?)\b/i, "5-4",
+    "Fees reduce the amount left invested, so they reduce both today's balance and future compounding. If a fictional ₹10,000 grows 8% before an annual 1% fee on the ending balance, the first year ends at ₹10,692 after the fee. Compare total costs and tracking for investments with the same exposure."],
+  [/\bmake money\b.*\bpoor investment decision\b|\bloss-making investment\b.*\bgood decision\b/i, "9-4",
+    "One outcome can be lucky or unlucky. Judge a decision by the risks and probabilities known when you made it. For example, concentrating all your savings in a fictional company might pay off once, even though it exposed your whole plan to a single failure."],
+  [/\bwhat is my cibil score\b/i, "4-4",
+    "MarketQuest has no access to your credit report or score. A credit bureau estimates the score using information such as credit repayment history. You can check your own score through the bureau's official service."],
+  [/\bpaying the minimum\b.*\b(?:avoid|interest)\b/i, "4-3",
+    "A minimum payment can keep the account from being marked overdue, but the remaining balance can still accrue interest. Compare the full statement balance, due date, and the card issuer's interest terms before deciding how much to pay."],
+  [/\boperating leverage\b/i, "7-4",
+    "Operating leverage describes how sensitive operating profit is to changes in sales when a business has fixed costs. A shop owes the same rent in a quiet month, so a drop in sales can reduce profit by a larger percentage than it reduces revenue."],
+  [/^what is a stop[ -]loss\b/i, "9-5",
+    "A stop-loss order is intended to trigger an exit when a chosen price is reached. A stop that triggers a market order can execute below the trigger if the price falls quickly. Treat the trigger as an instruction to start an exit, with the final price still uncertain."],
+  [/\binflation\b.*\bnegative\b/i, "2-5",
+    "Negative inflation is deflation. It means the measured price basket costs less than in the comparison period. If the basket costs ₹98 instead of ₹100, the measured rate is −2%. Individual prices can still rise."],
+];
 
 // Soft recommendations and coaching references. These never gate a lesson.
 export const prerequisiteIds: Record<string, string> = {
