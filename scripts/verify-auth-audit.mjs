@@ -279,8 +279,10 @@ try {
     await tour.getByRole("button", { name: index === captures.length - 1 ? "Finish" : "Next", exact: true }).click();
   }
   await a.waitForURL("**/learn");
+  const recommendedId = (await request("state", signed.access_token)).body.state.next;
+  const [recommended] = await sql`select topic from public.objectives where id=${recommendedId}`;
   await a.locator('[data-tour-anchor="lesson"]').click();
-  await a.getByRole("dialog", { name: "Needs and wants" }).waitFor();
+  await a.getByRole("dialog", { name: recommended.topic }).waitFor();
   await capture(a, "18-first-recommended-lesson");
   await a.keyboard.press("Escape");
   await a.reload();
@@ -791,6 +793,9 @@ try {
   const higher = await request("lesson", guardianToken, { objective: "5-5", level: "Expert" });
   assert.equal(higher.body.result.difficulty, "Expert");
   assert.match(higher.body.result.scenario, /fictional portfolio/);
+  const [certification] = await sql`select day from public.activities where owner=${guardianId} and kind='expert-eligible/5-5'`;
+  assert.ok(certification.day > guardianState.today);
+  await sql`update public.activities set day=${guardianState.today} where owner=${guardianId} and kind='expert-eligible/5-5'`;
   const [expertAnswer] = await sql`select body from public.lessons where id=${higher.body.result.id}`;
   const gotExpert = await request("answer", guardianToken, {
     id: higher.body.result.id, choice: JSON.parse(expertAnswer.body).correct,
