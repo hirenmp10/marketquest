@@ -62,7 +62,7 @@ jobs:
         run: npm run test:e2e -- tests/e2e/mobile.spec.ts --browser=webkit -g 'iPhone 13'
 
   auth-audit-fixture:
-    if: github.ref == 'refs/heads/review/v1-mobile-polish' || github.head_ref == 'review/v1-mobile-polish' || github.ref == 'refs/heads/review/v1.2-quality' || github.head_ref == 'review/v1.2-quality' || github.ref == 'refs/heads/review/adaptive-learning' || github.head_ref == 'review/adaptive-learning' || github.ref == 'refs/heads/audit/auth-account-management' || github.head_ref == 'audit/auth-account-management' || github.ref == 'refs/heads/audit/google-admission-pilot' || github.head_ref == 'audit/google-admission-pilot' || github.ref == 'refs/heads/phase-4/intelligent-learning' || github.head_ref == 'phase-4/intelligent-learning'
+    if: github.ref == 'refs/heads/release/v1.2.1' || github.ref == 'refs/heads/review/educational-quality' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.head_ref == 'review/v1-mobile-polish' || github.ref == 'refs/heads/review/v1.2-quality' || github.head_ref == 'review/v1.2-quality' || github.ref == 'refs/heads/review/adaptive-learning' || github.head_ref == 'review/adaptive-learning' || github.ref == 'refs/heads/audit/auth-account-management' || github.head_ref == 'audit/auth-account-management' || github.ref == 'refs/heads/audit/google-admission-pilot' || github.head_ref == 'audit/google-admission-pilot' || github.ref == 'refs/heads/phase-4/intelligent-learning' || github.head_ref == 'phase-4/intelligent-learning'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:

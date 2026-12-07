@@ -273,12 +273,17 @@ it("advances mastery over several weeks and schedules earned review intervals", 
     score: 3,
     review: "2026-12-15",
   });
+  await evidence("2026-12-07", "Expert", false);
+  expect(await objectiveMastery(owner, "5-5")).toMatchObject({
+    score: 3,
+    review: "2026-12-08",
+  });
   for (let question = 0; question < 5; question++) {
-    await evidence("2026-12-08", "Expert");
+    await evidence("2026-12-08", "Expert", question % 2 === 0);
   }
   expect(await objectiveMastery(owner, "5-5")).toMatchObject({
     score: 3,
-    review: "2026-12-15",
+    review: "2026-12-08",
   });
   await evidence("2026-12-15", "Expert");
   expect(await objectiveMastery(owner, "5-5")).toMatchObject({
@@ -327,6 +332,52 @@ it("removes obsolete daily mistake guidance after an independent Academy correct
     await transaction((tx) => answer(tx, owner, correction.id, JSON.parse(lesson.body).correct));
     expect((await prepareDaily(owner)).revisionReason).not.toContain("missed recently");
     expect((await objectiveMastery(owner, "2-4")).score).toBe(4);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps multi-day guesses and memorized answers below early Expert certification", async () => {
+  const owner = await learner();
+  try {
+    vi.setSystemTime(new Date("2026-12-01T11:00:00Z"));
+    await transaction((tx) => recordEvidence(tx, owner, "2-4", {
+      correct: true, demonstrated: true, level: "Mastery",
+    }));
+    let previous: string | undefined;
+    let recalled: string | undefined;
+    let correct = 0;
+    for (let day = 1; day <= 8; day++) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 11, day, 11)));
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const result = await transaction((tx) => assign(tx, owner, "2-4", {
+          level: "Expert", fresh: true, previous,
+        }));
+        const [saved] = await transaction((tx) => tx.rows<{ body: string }>(
+          "SELECT body FROM lessons WHERE id=?", [result.id],
+        ));
+        const key = JSON.parse(saved.body).correct as number;
+        recalled = result.id;
+        correct += Number((await transaction((tx) => answer(
+          tx, owner, result.id, attempt === 0 ? (key + 1) % 3 : 0, false,
+        ))).ok);
+        previous = result.id;
+      }
+      expect((await objectiveMastery(owner, "2-4")).score).toBe(3);
+    }
+    expect(correct).toBeGreaterThan(0);
+    vi.setSystemTime(new Date("2026-12-09T11:00:00Z"));
+    if (!recalled) throw new Error("Missing previous exercise");
+    const savedId = recalled;
+    const [memory] = await transaction((tx) => tx.rows<{ body: string }>(
+      "SELECT body FROM lessons WHERE id=?", [savedId],
+    ));
+    await transaction((tx) => answer(tx, owner, savedId, JSON.parse(memory.body).correct, false));
+    expect((await objectiveMastery(owner, "2-4")).score).toBe(3);
+    const [eligibility] = await transaction((tx) => tx.rows<{ day: string }>(
+      "SELECT day FROM activities WHERE owner=? AND kind='expert-eligible/2-4'", [owner],
+    ));
+    expect(eligibility.day).toBe("2026-12-09");
   } finally {
     vi.useRealTimers();
   }

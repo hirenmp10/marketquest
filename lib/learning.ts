@@ -92,18 +92,27 @@ export async function recordEvidence(
     [owner, objective],
   );
   const date = evidence.date ?? new Date();
+  const day = dayIST(date);
   const previous = prior?.score ?? 0;
-  const due = prior && prior.review <= dayIST(date);
-  // Access to Expert material is always open. The recorded Expert tier includes
-  // an independent recall check after the learner has reached Mastery.
+  const due = prior && prior.review <= day;
+  const certification = "expert-eligible/" + objective;
+  const [milestone] = previous === 3
+    ? await tx.rows<{ day: string }>(
+        "SELECT day FROM activities WHERE owner=? AND kind=? ORDER BY day LIMIT 1",
+        [owner, certification],
+      )
+    : [];
+  // Legacy Mastery rows lack a trustworthy qualification date. Start their
+  // interval when evidence is next recorded, without changing existing scores.
+  const qualifies = milestone !== undefined && milestone.day <= day;
   const earlyExpertCheck = Boolean(
     evidence.correct && !evidence.assisted && evidence.level === "Expert" &&
-    previous === 3 && !due,
+    previous === 3 && !qualifies,
   );
   const cap = Math.min(
     lessonLevels.indexOf(evidence.level) + 1,
     evidence.assisted ? 2 : 4,
-    previous === 3 && due ? 4 : 3,
+    qualifies ? 4 : 3,
   );
   const recall = previous >= 2 && due ? 2 : 1;
   const score = evidence.correct
@@ -120,9 +129,13 @@ export async function recordEvidence(
     evidence.correct ? earlyExpertCheck || strength < previous : prior.review < next
   );
   const review = keepReview ? prior.review : next;
+  if (score === 3 && !milestone)
+    await tx.run("INSERT INTO activities VALUES(?,?,?) ON CONFLICT DO NOTHING", [
+      owner, reviewDay(3, date), certification,
+    ]);
   if (!evidence.correct)
     await tx.run("INSERT INTO activities VALUES(?,?,?) ON CONFLICT DO NOTHING", [
-      owner, dayIST(date), "miss/" + objective,
+      owner, day, "miss/" + objective,
     ]);
   else if (!evidence.assisted && strength >= previous)
     await tx.run("DELETE FROM activities WHERE owner=? AND kind=?", [

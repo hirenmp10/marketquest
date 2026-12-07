@@ -1,5 +1,15 @@
 # MarketQuest release checkpoint
 
+## V1.2.1 maintenance candidate
+
+Expert certification now uses the fixed eight-day interval set when the
+learner reaches Mastery. A recent mistake can bring review forward while the
+certification date stays fixed. Existing Expert records and topic access
+carry forward. Legacy Mastery records start the interval when the next
+evidence is recorded because their prior review date may already have moved.
+The release uses the existing schema. Hosted verification and full CI are
+release gates.
+
 ## Educational effectiveness review
 
 The V1.2 audit exercised 21 scripted synthetic learner journeys, sampled

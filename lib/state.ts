@@ -83,7 +83,7 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
       [id],
     ),
     tx.rows<{ kind: string }>(
-      "SELECT kind FROM activities WHERE owner=? AND day=? AND kind NOT LIKE 'evidence/%' AND kind NOT LIKE 'miss/%'",
+      "SELECT kind FROM activities WHERE owner=? AND day=? AND kind NOT LIKE 'evidence/%' AND kind NOT LIKE 'miss/%' AND kind NOT LIKE 'expert-eligible/%'",
       [id, day],
     ),
     tx.rows<{

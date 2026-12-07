@@ -241,18 +241,35 @@ async function verify() {
     const retake = await grade(guard, 5);
     assert.equal(retake.result.rewards, 0);
     assert.equal(retake.state.mastery.find((item) => item.objective === "5-5").score, 3);
-    // Treat the subsequent independent Expert case as a due review in this fixture.
+    // Advance revision urgency independently of the certification milestone.
     await sql`update mastery set review=${initial.today} where owner=${guard.id} and objective='5-5'`;
+    const { result: earlyCase } = await command("lesson", secondToken, {
+      objective: "5-5",
+      level: "Expert",
+      fresh: true,
+    });
+    const [earlyQuestion] = await sql`select body from lessons where id=${earlyCase.id}`;
+    const early = await command("coachAnswer", secondToken, {
+      id: earlyCase.id,
+      choice: JSON.parse(earlyQuestion.body).correct,
+    });
+    const priorAttempts = early.state.mastery.find((item) => item.objective === "5-5").attempts;
+    assert.equal(early.state.mastery.find((item) => item.objective === "5-5").score, 3);
+    assert.equal(early.result.earned, 0);
+    const [milestone] = await sql`select day from activities where owner=${guard.id} and kind='expert-eligible/5-5'`;
+    assert.ok(milestone.day > initial.today, "Revision does not advance certification");
+    await sql`update activities set day=${initial.today} where owner=${guard.id} and kind='expert-eligible/5-5'`;
     const { result: expert } = await command("lesson", guard.token, {
       objective: "5-5",
       level: "Expert",
+      fresh: true,
+      previous: earlyCase.id,
     });
     const [lesson] = await sql`select body from lessons where id=${expert.id}`;
     const expertAnswer = { id: expert.id, choice: JSON.parse(lesson.body).correct };
     const submissions = await Promise.all([guard.token, secondToken].map((token) =>
       command("answer", token, expertAnswer),
     ));
-    const priorAttempts = retake.state.mastery.find((item) => item.objective === "5-5").attempts;
     for (const submission of submissions) {
       const mastery = submission.state.mastery.find((item) => item.objective === "5-5");
       assert.equal(mastery.score, 4);
