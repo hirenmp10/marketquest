@@ -117,6 +117,16 @@ export const reviewedCoachAnswers: readonly [RegExp, string, string][] = [
     "A stop-loss order is intended to trigger an exit when a chosen price is reached. A stop that triggers a market order can execute below the trigger if the price falls quickly. Treat the trigger as an instruction to start an exit, with the final price still uncertain."],
   [/\binflation\b.*\bnegative\b/i, "2-5",
     "Negative inflation is deflation. It means the measured price basket costs less than in the comparison period. If the basket costs ₹98 instead of ₹100, the measured rate is −2%. Individual prices can still rise."],
+  [/\bcredit score\b.*\bcredit report\b|\bcredit report\b.*\bcredit score\b/i, "4-4",
+    "A credit report describes the accounts and payment history that lenders have reported. A credit score summarizes patterns in that information as a number. If a report shows a loan you never opened, first dispute that entry. A score alone cannot tell you whether the report is accurate."],
+  [/\b(?:budget|allowance)\b.*\b(?:next month|pocket money varies|irregular income)\b/i, "1-4",
+    "Start the plan with the lower month's reliable income. List essential bills and when they are due. If essentials exceed that lower amount, reduce or defer optional costs and set aside part of a higher month's income to cover the gap. Divide only confirmed leftover money between saving and extras."],
+  [/\brepo rate\b.*\bemi\b/i, "10-3",
+    "A repo-rate change can affect new or floating-rate loans when the lender resets the rate. An existing fixed-rate instalment can stay the same. Compare the reset date and whether the loan changes the instalment, the remaining term, or both."],
+  [/\bmarket orders?\b.*\bguarantee\b.*\bprice\b/i, "8-1",
+    "A market order seeks available execution. The final price can differ from the one you saw, especially when the price moves or the order is larger than the available quote. A limit order can set a price boundary and may wait or go unfilled."],
+  [/\betfs?\b.*\bguaranteed\b/i, "5-4",
+    "An equity ETF can fall when its underlying shares fall. A fund tracking an index spreads exposure to its members, while wider market losses, fees, and trading prices can still affect the result."],
 ];
 
 // Soft recommendations and coaching references. These never gate a lesson.

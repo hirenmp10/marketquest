@@ -5,11 +5,12 @@ import { examples } from "./examples";
 import { objectives, worlds, dayIST } from "./curriculum";
 import { randomInt, randomUUID, createHash } from "node:crypto";
 import { DomainError, type Tx } from "./db";
-import { lessonLevels, levelForScore, recordEvidence, type LessonLevel, type Mastery } from "./learning";
+import { lessonLevels, levelForScore, recordEvidence, suggestedLevel, type LessonLevel, type Mastery } from "./learning";
 import { claimExercise, evidenceKey } from "./exercise-evidence";
 import { learningContexts } from "./onboarding";
 import { expertExercise } from "./advanced";
 import { expertDecisions } from "./expert-decisions";
+import { learningCase } from "./learning-cases";
 import { prerequisiteIds, teachingContrasts } from "./coach-topics";
 export const lessonSchema = z
   .object({
@@ -223,11 +224,18 @@ export function createLesson(
     : tasks[n][1] + " The result is " + result + ".";
   const expert = difficulty === "Expert" ? expertExercise(id, A, B) : undefined;
   const compound = id === "2-4" ? compoundPractice(difficulty, variant, A, B) : undefined;
+  const reviewed = difficulty !== "Foundation" ? learningCase(id, difficulty) : undefined;
   if (compound?.amounts) {
     choices = compound.amounts.map(String);
     ans = choices[0];
     scenario = compound.prompt;
     reason = compound.reason;
+  } else if (reviewed && (difficulty !== "Expert" || variant % 2 === 1)) {
+    const [prompt, correct, firstMistake, secondMistake, feedback] = reviewed;
+    scenario = prompt;
+    ans = correct;
+    choices = [correct, firstMistake, secondMistake];
+    reason = feedback;
   } else if (expert) {
     ans = String(expert.value);
     choices = [ans, String(expert.value + 25), String(Math.max(0, expert.value - 15))];
@@ -239,16 +247,6 @@ export function createLesson(
     ans = correct;
     choices = [correct, wrong, other];
     reason = explanation;
-  } else if (difficulty === "Mastery") {
-    const related = (o.index + 1 + (variant % (w.topics.length - 1))) % w.topics.length;
-    const [followUp, correct, incorrect] = checks[n][related];
-    // Both conclusions must hold. Rotate the related concept between attempts.
-    scenario = question + " Then consider this related decision. " + followUp;
-    ans = right + " / " + correct;
-    choices = [ans, alt1 + " / " + correct, right + " / " + incorrect];
-    reason = (reference || o.reference) + " Related concept: " + objectives.find((item) =>
-      item.world === o.world && item.index === related,
-    )!.reference;
   }
   const shift = (variant + o.world + o.index) % 3;
   const rotated = [...choices.slice(shift), ...choices.slice(0, shift)];
@@ -261,11 +259,17 @@ export function createLesson(
   const contextIndex = learningContexts.findIndex((value) => value === context);
   const setting = settings[Math.max(0, contextIndex)][variant % 3];
   const approvedReference = reference || o.reference;
-  const explanation = difficulty === "Foundation"
-    ? (teachingContrasts[id]?.simple ?? approvedReference)
-    : difficulty === "Expert"
-      ? (teachingContrasts[id]?.advanced ?? approvedReference)
-      : approvedReference;
+  const plain = teachingContrasts[id]?.simple ?? approvedReference;
+  const explanations = {
+    Foundation: plain,
+    Practice: approvedReference + " Apply the rule on your own. Identify the amount, date or decision the question actually asks for.",
+    Mastery: "Use " + o.title.toLowerCase() + " in a different situation. Compare the alternatives and identify which assumption makes the misleading choice fail.",
+    Expert: teachingContrasts[id]?.advanced ??
+      "Consider how " + o.title.toLowerCase() + " changes when two constraints apply at once. State what you are assuming, test what changes if it fails, and compare the alternatives.",
+  };
+  const priorCase = difficulty === "Expert"
+    ? learningCase(id, "Mastery")
+    : difficulty === "Mastery" ? learningCase(id, "Practice") : undefined;
   const applications = [
     "List the information you need, then explain one safe choice.",
     "Compare two possible choices. What would you give up by taking each one?",
@@ -276,8 +280,8 @@ export function createLesson(
     objective: o.id,
     prerequisites: objectives.filter((item) => item.id === prerequisiteIds[id]).map((item) => item.title),
     minutes: difficulty === "Expert" ? 10 : score > 1 ? 8 : 5,
-    explanation,
-    example: examples[n][o.index],
+    explanation: explanations[difficulty],
+    example: priorCase ? priorCase[0] + " " + priorCase[4] : examples[n][o.index],
     application:
       "Use the idea of " +
       o.title.toLowerCase() +
@@ -288,7 +292,7 @@ export function createLesson(
     correct: rotated.indexOf(ans),
     reason,
     difficulty,
-    summary: conceptual ? reference || o.reference : tasks[n][1],
+    summary: reviewed ? reason : conceptual ? approvedReference : tasks[n][1],
     xp: 40,
     sources: ["MarketQuest Academy · " + w.name],
   });
@@ -307,7 +311,7 @@ export async function assign(tx: Tx, owner: string, objective: string, options?:
   );
   const prefs = JSON.parse(p.preferences);
   const requested = options?.level;
-  const level = requested ?? levelForScore(v?.score ?? 0);
+  const level = requested ?? (v ? levelForScore(v.score) : suggestedLevel(prefs.placement, objective) ?? "Foundation");
   const variant = options?.fresh ? randomInt(10000) : v?.attempts ?? 0;
   const difficultyScore = level === "Expert" ? 4 : lessonLevels.indexOf(level);
   let body = createLesson(

@@ -67,7 +67,7 @@ export async function gradeAssessment(
   picks: number[],
 ) {
   const [row] = await tx.rows<AssessmentRow>(
-    "SELECT * FROM assessments WHERE id=? AND owner=?",
+    "SELECT * FROM assessments WHERE id=? AND owner=? AND world>=0",
     [id, owner],
   );
   if (!row) throw new DomainError("Assessment unavailable", 404);

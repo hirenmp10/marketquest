@@ -194,11 +194,11 @@ it("gives exact feedback on a wrong choice, recommends revision, and rejects mas
     answer(tx, owner, a.id, createLesson("1-1", 0, 0).correct),
   );
   const same = await transaction((tx) =>
-    assign(tx, owner, "1-1", { level: "Practice" }),
+    assign(tx, owner, "1-1", { level: "Foundation" }),
   );
   expect(same.id).not.toBe(a.id);
   await transaction((tx) =>
-    answer(tx, owner, same.id, createLesson("1-1", 1, 1).correct),
+    answer(tx, owner, same.id, createLesson("1-1", 1, 0).correct),
   );
   const [mastery] = await transaction((tx) =>
     tx.rows<{ score: number }>(

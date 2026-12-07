@@ -25,6 +25,7 @@ import {
   objectives,
 } from "@/lib/curriculum";
 import { startAssessment, gradeAssessment } from "@/lib/assessment";
+import { answerPlacement, placementAnswer, placementTopics, startPlacement } from "@/lib/placement";
 import { timeZones } from "@/lib/notifications";
 import { contribute } from "@/lib/challenges";
 import { groupAction, leaveMembership } from "@/lib/social";
@@ -172,6 +173,10 @@ async function action(tx: Tx, id: string, op: string, data: unknown, privateLear
     }
     case "lessonHint":
       return lessonHint(tx, id, short.parse(data));
+    case "startPlacement":
+      return startPlacement(tx, id, placementTopics.parse(data));
+    case "answerPlacement":
+      return answerPlacement(tx, id, placementAnswer.parse(data));
     case "assessment":
       return startAssessment(
         tx,

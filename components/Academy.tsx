@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useGame, PageHead, Island, Dialog, Chip } from "./shared";
 import MasteryCheck from "./MasteryCheck";
+import ProgressivePlacement from "./ProgressivePlacement";
 import { worlds, objectives } from "@/lib/curriculum";
 import type { Lesson } from "@/lib/lessons";
 import { lessonLevels, levelForScore, type LessonLevel } from "@/lib/learning";
@@ -85,12 +86,23 @@ export default function Academy() {
         </div>
         <Chip>World {next.world} of 12</Chip>
       </div>
+      <details className="panel worldbody">
+        <summary>How your learning progress is measured</summary>
+        <dl>
+          <dt>Explored · {s.learningEvidence.explored}</dt><dd>Topics you opened in the Academy.</dd>
+          <dt>Completed · {s.learningEvidence.completed}</dt><dd>Lessons you finished and earned credit for.</dd>
+          <dt>Guided practice · {s.learningEvidence.guided}</dt><dd>Topics you answered with help.</dd>
+          <dt>Independent application · {s.learningEvidence.application}</dt><dd>Topics with a new unaided application answer.</dd>
+          <dt>Demonstrated mastery · {s.learningEvidence.mastery}</dt><dd>Topics with enough recorded understanding to move beyond practice.</dd>
+          <dt>Delayed retention · {s.learningEvidence.retention}</dt><dd>Topics with a qualifying independent check after the recall interval. Older achievements remain credited separately.</dd>
+        </dl>
+      </details>
       <section className="panel worldbody learning-placement" aria-labelledby="placement-heading">
         <div>
           <h2 id="placement-heading">Find your starting point</h2>
           <p>Try a short optional check or start with the basics. Explore any topic and change difficulty as you go.</p>
         </div>
-        <MasteryCheck world={0} />
+        <ProgressivePlacement study={(id, level) => void start(id, level, true)} />
         <button className="lessonrow" onClick={() => start("1-1", "Foundation")} disabled={busy}>
           <BookOpen /><span>Start from the basics</span><ArrowRight />
         </button>

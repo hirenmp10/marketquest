@@ -5,6 +5,7 @@ import { Send } from "lucide-react";
 import { Chip, PageHead, useGame } from "./shared";
 import { lessonLevels, type LessonLevel } from "@/lib/learning";
 import { objectives } from "@/lib/curriculum";
+import type { InterestContext } from "@/lib/coach";
 import { geminiPilotConsent } from "@/lib/gemini-pilot";
 import { GeminiQuota, useGeminiQuota } from "./GeminiQuota";
 
@@ -18,6 +19,8 @@ type Reply = {
   suggestions?: TopicLink[];
   recommendation?: TopicLink;
   practice?: { id: string; scenario: string; choices: string[] };
+  calculation?: InterestContext;
+  table?: { caption: string; headings: string[]; rows: string[][] };
 };
 type Turn = { question: string; reply: Reply };
 type Feedback = { ok: boolean; reason: string; correctAnswer: string; chosen: string };
@@ -67,6 +70,7 @@ export default function Mentor() {
           topics: target,
           level,
           contextLevel: latest?.level,
+          calculation: latest?.calculation,
           learning,
           portfolio,
           previous: [...turns].reverse().find((turn) => turn.reply.practice)?.reply.practice?.id,
@@ -107,6 +111,15 @@ export default function Mentor() {
                 {reply.title && <b>{reply.title} · {reply.level}
                   {reply.minutes ? " · " + reply.minutes + " min to practise" : ""}</b>}
                 <p className="pre">{reply.text}</p>
+                {reply.table && <div className="tablewrap">
+                  <table>
+                    <caption>{reply.table.caption}</caption>
+                    <thead><tr>{reply.table.headings.map(heading => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
+                    <tbody>{reply.table.rows.map(([year, ...values]) =>
+                      <tr key={year}><th scope="row">{year}</th>{values.map((value, i) => <td key={i}>{value}</td>)}</tr>
+                    )}</tbody>
+                  </table>
+                </div>}
                 {index === turns.length - 1 && (
                   <>
                     {reply.suggestions?.map((item) => (

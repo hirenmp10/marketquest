@@ -4,7 +4,7 @@ import { aiConfiguration, boundedCall, configuredProvider, generationPending } f
 import { DomainError, transaction, type Tx } from "./db";
 import { objectives, dayIST, streakOf } from "./curriculum";
 import { createLesson } from "./lessons";
-import { challengeObjective, lessonLevels, levelForScore, recommendObjective, recordEvidence, type LessonLevel, type Mastery } from "./learning";
+import { challengeObjective, lessonLevels, levelForScore, recommendObjective, recordEvidence, suggestedLevel, type LessonLevel, type Mastery } from "./learning";
 import { claimExercise } from "./exercise-evidence";
 import { companies } from "./market";
 import { marketEvent } from "./providers";
@@ -68,6 +68,7 @@ type Prefs = {
   level?: string;
   difficulty?: string;
   context?: string;
+  placement?: unknown;
 };
 export function learningDay(zone = "Asia/Kolkata", date = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
@@ -78,14 +79,20 @@ export function learningDay(zone = "Asia/Kolkata", date = new Date()) {
   }).format(date);
 }
 function exercise(
-  kind: Coach["exercise"],
+  kind: Coach["exercise"] | "spread" | "prices" | "allocation",
   units: number,
   amount: number,
   variant: number,
 ): Question {
   const cost = amount + units * 5;
   const [prompt, value, reason] =
-    kind === "reserve"
+    kind === "allocation"
+      ? ([`A fictional portfolio of ₹${amount * 200} is split equally between two funds. One fund falls ${units}% and the other is unchanged. How many rupees does the portfolio lose?`, amount * units, "Apply the rate to the half invested in the falling fund, not to the entire portfolio."] as const)
+      : kind === "spread"
+      ? ([`A fictional quote shows a bid of ₹${amount} and an ask of ₹${cost}. What would buying then selling ${units} shares at those quotes cost before fees?`, (cost - amount) * units, "Multiply the difference between buy and sell quotes by the number of shares."] as const)
+      : kind === "prices"
+        ? ([`A fictional yearly basket costs ₹${amount * 100}. Prices rise ${units}%. How many extra rupees does the basket cost?`, amount * units, "Multiply the original price by the rate divided by 100."] as const)
+      : kind === "reserve"
       ? ([
           `A learner spends ₹${amount} each month on essentials. What reserve covers ${units} months?`,
           amount * units,
@@ -133,7 +140,7 @@ const readMastery = (tx: Tx, owner: string) => tx.rows<Mastery>(
 );
 function learningKey(mastery: Mastery[], prefs: Prefs, activeMisses: string[]) {
   return createHash("sha256").update(JSON.stringify([
-    mastery, activeMisses, prefs.minutes, prefs.topics, prefs.goal, prefs.difficulty, prefs.level, prefs.context,
+    mastery, activeMisses, prefs.minutes, prefs.topics, prefs.goal, prefs.difficulty, prefs.level, prefs.context, prefs.placement,
   ])).digest("hex");
 }
 async function generate(
@@ -153,7 +160,7 @@ async function generate(
     ),
   ]);
   const completed = new Set(learned.map((r) => r.event.slice(7)));
-  const next = recommendObjective(mastery, [...completed], prefs.goal);
+  const next = recommendObjective(mastery, [...completed], prefs.goal, prefs.placement);
   const skills = new Map(mastery.map((item) => [item.objective, item.score]));
   const recent = last.map((r) => (JSON.parse(r.plan) as Plan).review);
   const outstanding = new Set(activeMisses);
@@ -200,16 +207,16 @@ async function generate(
   );
   const selection = companies.filter((c) => !recentCompanies.has(c.symbol));
   const company = selection[seed % selection.length];
-  const preferredExercise: Record<string, Coach["exercise"]> = {
+  const preferredExercise: Record<string, Parameters<typeof exercise>[0]> = {
     "Manage my allowance": "allowance",
     "Build a savings habit": "reserve",
     "Learn business basics": "margin",
+    "Understand markets": "allocation",
+    "Practise trading": "spread",
+    "Understand the economy": "prices",
   };
   const preferred = preferredExercise[prefs.goal || ""];
-  const exerciseKind =
-    preferred && seed % 3 !== 0
-      ? preferred
-      : (["margin", "reserve", "budget", "allowance", "emi"] as const)[seed % 5];
+  const exerciseKind = preferred ?? (["margin", "reserve", "budget", "allowance", "emi"] as const)[seed % 5];
   const recentExercises = new Set(
     last.map(({ plan }) => (JSON.parse(plan) as Plan).questions?.[0]?.prompt),
   );
@@ -228,7 +235,9 @@ async function generate(
     const id = choices[i];
     const score = skills.get(id) ?? 0;
     const guided = outstanding.has(id) || prefs.difficulty === "Guided";
-    const level = levelForScore(guided ? Math.max(0, score - 1) : score);
+    const level = !guided && !skills.has(id)
+      ? suggestedLevel(prefs.placement, id) ?? levelForScore(score)
+      : levelForScore(guided ? Math.max(0, score - 1) : score);
     const cost = level === "Expert" ? 3 : 2;
     if (cost > available) continue;
     available -= cost;
@@ -249,6 +258,8 @@ async function generate(
     });
   }
   const context = learningContexts.findIndex((item) => item === prefs.context);
+  const nextLevel = suggestedLevel(prefs.placement, next.id) ?? "Foundation";
+  const nextScore = skills.get(next.id) ?? (nextLevel === "Expert" ? 4 : lessonLevels.indexOf(nextLevel));
   const caseStudy = [
     "Imagine a class project must keep enough cash for supplies. Explain why a share price that moves sharply is a poor way to store that budget.",
     "Imagine a school enterprise buys materials from this business. Explain how higher input costs could affect both businesses.",
@@ -287,7 +298,7 @@ async function generate(
       Date.parse(day + "T12:00:00Z") / 60000 + (seed % 1440),
     )[1],
     source: "Offline curriculum studio",
-    lesson: createLesson(next.id, seed % 1000, skills.get(next.id) ?? 0, undefined, prefs.context).explanation,
+    lesson: createLesson(next.id, seed % 1000, nextScore, undefined, prefs.context).explanation,
     revision: objective(review).reference,
     challenge: `Study ${company.name} in the simulated exchange. ${caseStudy} You can finish this fictional activity without placing an order.`,
     questions,

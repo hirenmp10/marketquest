@@ -63,6 +63,7 @@ export default function DailySession() {
         <Timer size={15} /> {session.minutes} minutes
         {session.practiceDifficulty ? " · " + session.practiceDifficulty + " practice" : ""}
       </small>
+      {session.minutes <= 5 && <p>Five-minute core: read the idea and revision, then answer the short check.</p>}
       <h3>{objectives.find((o) => o.id === session.objective)?.title}</h3>
       {session.weeklySummary && (
         <div className="callout">{session.weeklySummary}</div>
@@ -80,32 +81,6 @@ export default function DailySession() {
       <h3>Revision</h3>
       {session.revisionReason && <small>{session.revisionReason}</small>}
       <p>{session.revision}</p>
-      <h3>Simulated business challenge</h3>
-      <p>{session.challenge}</p>
-      {session.economicActivity && (
-        <details className="financials">
-          <summary>Optional economics activity</summary>
-          <p>{session.economicActivity}</p>
-        </details>
-      )}
-      <button
-        className="secondary"
-        onClick={() => {
-          sessionStorage.setItem("mq-symbol", session.company);
-          go("market");
-        }}
-      >
-        Explore {session.company}
-      </button>
-      {session.optionalChallenge && (
-        <button className="secondary" onClick={() => {
-          sessionStorage.setItem("mq-open-objective", session.optionalChallenge!);
-          sessionStorage.setItem("mq-open-level", "Expert");
-          go("learn");
-        }}>
-          Optional expert challenge · {objectives.find((item) => item.id === session.optionalChallenge)?.title}
-        </button>
-      )}
       {session.questions.map((q, i) => (
         <fieldset key={i} disabled={Boolean(session.result) || busy}>
           <legend>{q.prompt}</legend>
@@ -145,6 +120,22 @@ export default function DailySession() {
           Check daily answers
         </button>
       )}
+      <details className="financials">
+        <summary>Optional exploration and challenges</summary>
+        <p>{session.challenge}</p>
+        {session.economicActivity && <p>{session.economicActivity}</p>}
+        <button className="secondary" onClick={() => {
+          sessionStorage.setItem("mq-symbol", session.company);
+          go("market");
+        }}>Explore {session.company}</button>
+        {session.optionalChallenge && (
+          <button className="secondary" onClick={() => {
+            sessionStorage.setItem("mq-open-objective", session.optionalChallenge!);
+            sessionStorage.setItem("mq-open-level", "Expert");
+            go("learn");
+          }}>Optional expert challenge · {objectives.find((item) => item.id === session.optionalChallenge)?.title}</button>
+        )}
+      </details>
     </section>
   );
 }

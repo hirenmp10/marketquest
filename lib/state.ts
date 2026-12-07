@@ -42,6 +42,8 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
     groups,
     plans,
     notices,
+    [explored],
+    evidence,
   ] = await Promise.all([
     book(tx, id, rules),
     tx.rows<{
@@ -83,7 +85,7 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
       [id],
     ),
     tx.rows<{ kind: string }>(
-      "SELECT kind FROM activities WHERE owner=? AND day=? AND kind NOT LIKE 'evidence/%' AND kind NOT LIKE 'miss/%' AND kind NOT LIKE 'expert-eligible/%'",
+      "SELECT kind FROM activities WHERE owner=? AND day=? AND kind NOT LIKE 'evidence/%' AND kind NOT LIKE 'miss/%' AND kind NOT LIKE 'expert-eligible/%' AND kind NOT LIKE 'guided/%' AND kind NOT LIKE 'application/%' AND kind NOT LIKE 'retention/%'",
       [id, day],
     ),
     tx.rows<{
@@ -112,6 +114,12 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
     tx.rows<{ body: string; day: string; kind: string }>(
       "SELECT body,day,kind FROM notices WHERE owner=? ORDER BY day DESC LIMIT 20",
       [id],
+    ),
+    tx.rows<{ count: number }>(
+      "SELECT COUNT(DISTINCT lessons.objective) AS count FROM assignments JOIN lessons ON lesson=lessons.id WHERE owner=?", [id],
+    ),
+    tx.rows<{ kind: string }>(
+      "SELECT DISTINCT kind FROM activities WHERE owner=? AND (kind LIKE 'guided/%' OR kind LIKE 'application/%' OR kind LIKE 'retention/%')", [id],
     ),
   ]);
   const completed = xp
@@ -152,6 +160,8 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
       "Loan comparison",
       "Expense tracker",
     ],
+    "Practise trading": ["Compound interest", "Expense tracker", "Loan comparison"],
+    "Understand the economy": ["Inflation", "Future goal", "Compound interest"],
   };
   const practice = practiceByGoal[prefs.goal] || [
     "Allowance budget",
@@ -201,7 +211,15 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
     ).length,
     completed,
     mastery,
-    next: recommendObjective(mastery, completed, prefs.goal).id,
+    learningEvidence: {
+      explored: Number(explored.count),
+      completed: completed.length,
+      guided: evidence.filter(({ kind }) => kind.startsWith("guided/")).length,
+      application: new Set(evidence.filter(({ kind }) => !kind.startsWith("guided/")).map(({ kind }) => kind.split("/")[1])).size,
+      mastery: mastery.filter(({ score }) => score >= 3).length,
+      retention: evidence.filter(({ kind }) => kind.startsWith("retention/")).length,
+    },
+    next: recommendObjective(mastery, completed, prefs.goal, prefs.placement).id,
     challenge: challengeObjective(mastery),
     market,
     wallet,

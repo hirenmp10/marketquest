@@ -1,6 +1,6 @@
 "use client";
 import { explorerAvatars, avatarXp } from "@/lib/curriculum";
-import { learningContexts, learningTimes, lessonDifficulties } from "@/lib/onboarding";
+import { learningContexts, learningGoals, learningTimes, lessonDifficulties } from "@/lib/onboarding";
 import { useState } from "react";
 import { Moon, Sun, Save, ShieldCheck } from "lucide-react";
 import { useGame, PageHead, Dialog, Chip } from "./shared";
@@ -96,12 +96,7 @@ export default function Profile({
           <label>
             Learning goal
             <select value={goal} onChange={(e) => setGoal(e.target.value)}>
-              {[
-                "Manage my allowance",
-                "Understand markets",
-                "Build a savings habit",
-                "Learn business basics",
-              ].map((x) => (
+              {learningGoals.map((x) => (
                 <option key={x}>{x}</option>
               ))}
             </select>

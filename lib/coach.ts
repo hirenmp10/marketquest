@@ -22,12 +22,20 @@ export const coachActions = [
   "revision",
 ] as const;
 const objectiveId = z.string().regex(/^\d{1,2}-[1-6]$/);
+const interestContext = z.object({
+  objective: z.enum(["2-3", "2-4"]),
+  principal: z.number().nonnegative().max(1e9),
+  annual: z.number().nonnegative().max(1e9),
+  years: z.number().int().min(1).max(150),
+});
+export type InterestContext = z.infer<typeof interestContext>;
 export const coachQuestion = z.object({
   question: z.string().trim().min(2).max(600).optional(),
   action: z.enum(coachActions).optional(),
   topics: z.array(objectiveId).max(3).default([]),
   level: z.enum(lessonLevels).optional(),
   contextLevel: z.enum(lessonLevels).optional(),
+  calculation: interestContext.optional(),
   learning: z.boolean().default(false),
   portfolio: z.boolean().default(false),
   previous: z.string().max(32).optional(),
@@ -171,7 +179,38 @@ const durationPattern = new RegExp(`(-?\\d+(?:\\.\\d+)?|\\b(?:${durationWords.jo
 const durationNumber = (value?: string) => value &&
   (Number(value) || durationWords.indexOf(value.toLowerCase()) + 1);
 
-function worked(topic: Topic, question: string, variant: number) {
+function changedInterest(question: string, previous: InterestContext) {
+  const match = question.trim().match(/^(?:what (?:about|if)|(?:change|try|use))\s+(.+?)[?.!]*$/i);
+  if (!match) return null;
+  const input = match[1].replace(/^(?:(?:the )?(?:term|rate|principal|amount)\s+(?:is|were|to|of)\s+|(?:for|at)\s+)/i, "");
+  const rate = input.match(/^(-?\d+(?:\.\d+)?)\s*%(?:\s+(?:annually|per year))?$/i);
+  if (rate) return { ...previous, annual: Number(rate[1]) };
+  const term = [...input.matchAll(durationPattern)];
+  if (term.length === 1 && term[0][0] === input && /^(year|yr)/i.test(term[0][2]))
+    return { ...previous, years: Number(durationNumber(term[0][1])) };
+  const amounts = currencyAmounts(input);
+  if (amounts.length === 1 && /^(?:₹|rs\.?\s*|inr\s*)\s*-?[\d,.]+$|^-?[\d,.]+\s+rupees?$/i.test(input))
+    return { ...previous, principal: amounts[0] };
+  return null;
+}
+
+function interestTable(calc: InterestContext) {
+  const compound = calc.objective === "2-4";
+  return {
+    caption: `First ${Math.min(calc.years, 4)} years before taxes and fees`,
+    headings: ["Year", "Opening balance", "Interest", "Ending balance"],
+    rows: Array.from({ length: Math.min(calc.years, 4) }, (_, step) => {
+      const growth = calc.annual / 100;
+      const opening = compound
+        ? calc.principal * (1 + growth) ** step
+        : calc.principal * (1 + growth * step);
+      const interest = (compound ? opening : calc.principal) * growth;
+      return [String(step + 1), rupees(opening), rupees(interest), rupees(opening + interest)];
+    }),
+  };
+}
+
+function worked(topic: Topic, question: string, variant: number, capture?: (calculation: InterestContext) => void) {
   const currency = currencyAmounts(question);
   const rate = [...question.matchAll(/(-?[\d.]+)\s*%/g)].map((m) =>
     Number(m[1]),
@@ -261,6 +300,8 @@ function worked(topic: Topic, question: string, variant: number) {
   const amount = calculate(calc, [principal, annual, periods]);
   if (amount === null)
     return "I can’t calculate a supported result for those values. Check the amount, rate and term.";
+  if (topic.id === "2-3" || topic.id === "2-4")
+    capture?.({ objective: topic.id, principal, annual, years: periods });
   if (isEMI) {
     const instalments = amount * periods;
     const interest = Math.max(0, instalments - principal);
@@ -282,7 +323,10 @@ function worked(topic: Topic, question: string, variant: number) {
 
 export async function coach(tx: Tx, owner: string, data: Input) {
   const question = data.question ?? "";
-  const intent = data.action ?? chosenIntention(question);
+  const carry = data.calculation && data.calculation.objective === data.topics[0]
+    ? data.calculation : undefined;
+  const revised = carry && changedInterest(question, carry);
+  const intent = data.action ?? (revised ? "calculation" : chosenIntention(question));
   const prior = selectTopics(data.topics);
   const advice =
     /\b(?:which|what|best)\b.{0,40}\b(?:stock|shares?|fund|crypto)\b.{0,23}\b(?:buy|sell|invest)\b|\bshould i \b(?:buy|sell|invest)\b|\b(?:guaranteed returns?|stock tips|today.s price|current share price)\b/i;
@@ -297,7 +341,7 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     ? reviewedCoachAnswers.find(([pattern]) => pattern.test(question))
     : undefined;
   let topics = reviewed ? selectTopics([reviewed[1]]) : matches.map(({ topic }) => topic).slice(0, 3);
-  if (!topics.length && (data.action || isFollowUp(question))) topics = prior;
+  if (!topics.length && (data.action || revised || isFollowUp(question))) topics = prior;
   if (intent === "compare" && topics.length === 1 && isFollowUp(question)) {
     topics = [
       ...topics,
@@ -410,15 +454,31 @@ export async function coach(tx: Tx, owner: string, data: Input) {
         : (contrast?.advanced ??
           topic.reference + "\n\nApply it · " + material.application);
   let text = explanation;
+  const example: { calculation?: InterestContext } = {};
+  const capture = (values: InterestContext) => { example.calculation = values; };
   if (reviewed) text = reviewed[2];
   else if (intent === "calculation" || /\bcagr\b/i.test(question))
-    text = worked(topic, question, data.variant);
+    text = worked(topic, revised ? `₹${revised.principal} at ${revised.annual}% for ${revised.years} years` : question, data.variant, capture);
   else if (intent === "example" || (intent === "simpler" && /\b(?:example|illustration)\b/i.test(question))) {
     const hasWorkedNumbers = ["2-3", "2-4", "2-5", "4-1"].includes(topic.id);
     const example = hasWorkedNumbers && (/\d/.test(question) || ((data.action || isFollowUp(question)) && data.variant))
-      ? worked(topic, question, data.variant)
+      ? worked(topic, question, data.variant, capture)
       : material.example;
     text = explanation + "\n\nExample · " + example;
+  } else if (intent === "simpler") {
+    if (carry && carry.objective === topic.id) {
+      capture(carry);
+      text = topic.id === "2-4"
+        ? "Picture each row as a new year. The next row starts with everything in the last row’s ending balance, so the earlier interest earns money too."
+        : "Read the interest column. It stays the same because every calculation uses the starting deposit, even though the balance grows.";
+    } else {
+      text = foundation + "\n\nTry tracing this example. " + material.example;
+    }
+  } else if (carry && carry.objective === topic.id && /^why\s+(?:is|does|would)\s+(?:that|it|this)\b/i.test(question)) {
+    capture(carry);
+    text = topic.id === "2-4"
+      ? "The rate does not have to rise for the interest to grow. Next year the same rate is applied to a bigger balance. The rows show the interest on each year’s opening balance."
+      : "The earlier interest is added to the value you receive, while the rate keeps being applied to the original principal. That is why every annual interest amount stays the same.";
   } else if (intent === "compare") {
     const selected = new Set(topics.map((item) => item.id));
     if (selected.has("5-4") && selected.has("5-3"))
@@ -473,6 +533,8 @@ export async function coach(tx: Tx, owner: string, data: Input) {
       material.minutes,
     ),
     practice,
+    calculation: example.calculation,
+    table: example.calculation ? interestTable(example.calculation) : undefined,
   };
 }
 

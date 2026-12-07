@@ -9,6 +9,13 @@ export const lessonLevels = [
   "Expert",
 ] as const;
 export type LessonLevel = (typeof lessonLevels)[number];
+export type PlacementStart = { objective: string; level: LessonLevel; checked: number };
+
+export function suggestedLevel(placement: unknown, objective: string) {
+  if (!Array.isArray(placement)) return undefined;
+  const start = placement.find((entry) => entry?.objective === objective);
+  return lessonLevels.find((level) => start?.level === level);
+}
 
 export type Mastery = {
   objective: string;
@@ -31,9 +38,11 @@ const goalWorlds: Record<string, number[]> = {
   "Build a savings habit": [2, 1, 3],
   "Understand markets": [5, 6, 9, 8, 10],
   "Learn business basics": [11, 7],
+  "Practise trading": [8, 9, 6, 5],
+  "Understand the economy": [10, 2, 4],
 };
 
-export function recommendObjective(mastery: Mastery[], completed: string[], goal?: string) {
+export function recommendObjective(mastery: Mastery[], completed: string[], goal?: string, placement?: unknown) {
   const skills = new Map(mastery.map((m) => [m.objective, m.score]));
   const done = new Set([
     ...completed,
@@ -44,6 +53,11 @@ export function recommendObjective(mastery: Mastery[], completed: string[], goal
     (o) => !prerequisiteIds[o.id] || done.has(prerequisiteIds[o.id]),
   );
   const preferred = goal && Object.hasOwn(goalWorlds, goal) ? goalWorlds[goal] : [];
+  const suggested = Array.isArray(placement) ? remaining.find((objective) => {
+    const level = suggestedLevel(placement, objective.id);
+    return !skills.has(objective.id) && (level === "Mastery" || level === "Expert") &&
+      (!preferred.length || preferred.includes(objective.world));
+  }) : undefined;
   const focused = preferred
     .map((world) => ready.filter((objective) => objective.world === world))
     .find((world) => world.length);
@@ -53,6 +67,7 @@ export function recommendObjective(mastery: Mastery[], completed: string[], goal
     mastery.filter((m) => m.score >= 1).map((m) => m.objective.split("-")[0]),
   );
   return (
+    suggested ??
     candidates.find((o) => (skills.get(o.id) ?? 0) > 0) ??
     candidates.find((o) => engaged.has(String(o.world))) ??
     candidates[0] ??
@@ -86,6 +101,10 @@ export async function recordEvidence(
     date?: Date;
   },
 ) {
+  if (evidence.correct && evidence.assisted)
+    await tx.run("INSERT INTO activities VALUES(?,?,?) ON CONFLICT DO NOTHING", [
+      owner, dayIST(evidence.date), "guided/" + objective,
+    ]);
   if (evidence.correct && evidence.repeated) return;
   const [prior] = await tx.rows<Mastery>(
     "SELECT * FROM mastery WHERE owner=? AND objective=?",
@@ -129,6 +148,10 @@ export async function recordEvidence(
     evidence.correct ? earlyExpertCheck || strength < previous : prior.review < next
   );
   const review = keepReview ? prior.review : next;
+  if (evidence.correct && !evidence.assisted && evidence.level !== "Foundation")
+    await tx.run("INSERT INTO activities VALUES(?,?,?) ON CONFLICT DO NOTHING", [
+      owner, day, (previous < 4 && score === 4 ? "retention/" : "application/") + objective,
+    ]);
   if (score === 3 && !milestone)
     await tx.run("INSERT INTO activities VALUES(?,?,?) ON CONFLICT DO NOTHING", [
       owner, reviewDay(3, date), certification,
