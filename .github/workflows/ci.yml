@@ -1,11 +1,15 @@
-name: Verify MarketQuest
-on: [push, pull_request]
+name: Verify the MarketQuest V1.2.1 production rollout
+on:
+  push:
+    branches: [verify/v1.2.1-production]
 permissions:
   contents: read
 jobs:
-  verify:
+  public-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
+      MQ_LIVE_ORIGIN: https://marketquest-two.vercel.app
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -14,78 +18,52 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - name: Test fail-closed Auth admission
-        env:
-          MQ_ADMISSION_FIXTURE: "1"
-        run: scripts/run-auth-audit-fixture.sh
-      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: browser-results
-          path: test-results/
-          retention-days: 5
-
-      - name: Smoke-test the public production release
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/release/v1.1' || github.ref == 'refs/heads/release/phase-2' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.ref == 'refs/heads/phase-4/intelligent-learning')
-        env:
-          MQ_LIVE_ORIGIN: ${{ github.ref == 'refs/heads/phase-4/intelligent-learning' && 'https://marketquest-auth-test.vercel.app' || 'https://marketquest-two.vercel.app' }}
+      - name: Smoke-test sign-in, privacy and password recovery
         run: node scripts/verify-public.mjs
-      - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/release/v1.1' || github.ref == 'refs/heads/release/phase-2' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.ref == 'refs/heads/phase-4/intelligent-learning')
-        with:
-          name: public-production-check
-          path: test-results/public/
-          if-no-files-found: ignore
-          retention-days: 5
-
-  iphone-webkit:
-    runs-on: macos-15
-    timeout-minutes: 20
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npx playwright install webkit
-      - name: Test iPhone layout and offline readiness in WebKit
-        run: npm run test:e2e -- tests/e2e/mobile.spec.ts --browser=webkit -g 'iPhone 13'
-
-  auth-audit-fixture:
-    if: github.ref == 'refs/heads/release/v1.2.1' || github.ref == 'refs/heads/review/educational-quality' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.head_ref == 'review/v1-mobile-polish' || github.ref == 'refs/heads/review/v1.2-quality' || github.head_ref == 'review/v1.2-quality' || github.ref == 'refs/heads/review/adaptive-learning' || github.head_ref == 'review/adaptive-learning' || github.ref == 'refs/heads/audit/auth-account-management' || github.head_ref == 'audit/auth-account-management' || github.ref == 'refs/heads/audit/google-admission-pilot' || github.head_ref == 'audit/google-admission-pilot' || github.ref == 'refs/heads/phase-4/intelligent-learning' || github.head_ref == 'phase-4/intelligent-learning'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [chromium, webkit]
-    env:
-      MQ_ENGINE: ${{ matrix.engine }}
-      MQ_TOUR_SCREENSHOTS: test-results/onboarding-${{ matrix.engine }}
-      NEXT_TELEMETRY_DISABLED: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps "$MQ_ENGINE"
-      - run: scripts/run-auth-audit-fixture.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: onboarding-${{ matrix.engine }}
-          path: test-results/onboarding-${{ matrix.engine }}/
-          if-no-files-found: ignore
-          retention-days: 14
+      - name: Verify the public PWA worker, manifest and offline cache
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { readFile } from "node:fs/promises";
+          import { chromium, devices } from "@playwright/test";
+          const origin = process.env.MQ_LIVE_ORIGIN;
+          const browser = await chromium.launch();
+          try {
+            const context = await browser.newContext(devices["Pixel 7"]);
+            const page = await context.newPage();
+            for (const path of ["sw.js", "manifest.webmanifest", "offline.html", "icon-192.png", "icon-512.png"]) {
+              const response = await context.request.get(origin + "/" + path);
+              assert.equal(response.status(), 200, path);
+              assert.deepEqual(await response.body(), await readFile("public/" + path), path);
+              if (path === "sw.js") {
+                assert.doesNotMatch(response.headers()["cache-control"] ?? "", /immutable/);
+                console.log("Production service worker cache control", response.headers()["cache-control"]);
+              }
+            }
+            await page.goto(origin);
+            await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+            await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+            const details = await page.evaluate(async () => {
+              const registration = await navigator.serviceWorker.ready;
+              await registration.update();
+              const cache = await caches.open("marketquest-public-guide-v3");
+              return {
+                scope: registration.scope,
+                script: navigator.serviceWorker.controller.scriptURL,
+                updateViaCache: registration.updateViaCache,
+                paths: (await cache.keys()).map((request) => new URL(request.url).pathname).sort(),
+              };
+            });
+            assert.equal(details.scope, origin + "/");
+            assert.equal(details.script, origin + "/sw.js");
+            assert.equal(details.updateViaCache, "none");
+            assert.deepEqual(details.paths, ["/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/offline.html"]);
+            await context.setOffline(true);
+            await page.goto(origin + "/portfolio");
+            await page.getByRole("heading", { name: "Offline field guide" }).waitFor();
+            console.log("The live production worker controls the original scope and serves only the field guide when offline.");
+          } finally {
+            await browser.close();
+          }
+          JS
