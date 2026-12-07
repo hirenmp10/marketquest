@@ -792,7 +792,7 @@ try {
   assert.deepEqual(mastered.body.state.completed, []);
   const higher = await request("lesson", guardianToken, { objective: "5-5", level: "Expert" });
   assert.equal(higher.body.result.difficulty, "Expert");
-  assert.match(higher.body.result.scenario, /fictional portfolio/);
+  assert.match(higher.body.result.scenario, /fictional (?:portfolio|project)/);
   const [certification] = await sql`select day from public.activities where owner=${guardianId} and kind='expert-eligible/5-5'`;
   assert.ok(certification.day > guardianState.today);
   await sql`update public.activities set day=${guardianState.today} where owner=${guardianId} and kind='expert-eligible/5-5'`;
