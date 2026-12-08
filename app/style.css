@@ -1607,6 +1607,24 @@ fieldset {
 legend {
   font-weight: 650;
 }
+.notification-categories {
+  min-inline-size: 0;
+  margin-inline: 0;
+}
+.notification-categories label {
+  display: grid;
+  grid-template-columns: 1.125rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.625rem;
+  min-block-size: 36px;
+  cursor: pointer;
+}
+.notification-categories input[type="checkbox"] {
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin: 0;
+  padding: 0;
+}
 .radio-choice {
   display: flex;
   gap: 9px;
@@ -2042,6 +2060,9 @@ legend {
   }
   .form .check, .radio-choice {
     min-block-size: 38px;
+  }
+  .notification-categories label {
+    min-block-size: 44px;
   }
   .form button:not(.textlink), .answers button, .ticket .tabs button,
   .dialog-inner .iconbtn, .tour-controls button {

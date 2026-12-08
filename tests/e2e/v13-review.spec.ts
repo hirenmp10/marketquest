@@ -194,3 +194,44 @@ test("Connect device sends the selected categories only after browser permission
     { subscription, categories: ["revision"] },
   ]);
 });
+
+for (const width of [320, 1280]) {
+  test(`notification categories align at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/profile");
+    const categories = page.getByRole("group", {
+      name: "Device notification categories",
+    });
+    await expect(categories.getByRole("checkbox")).toHaveCount(6);
+    const positions = await categories
+      .getByRole("checkbox")
+      .evaluateAll((inputs) =>
+        inputs.map((input) => {
+          const checkbox = input.getBoundingClientRect();
+          const label = input.closest("label")!;
+          const row = label.getBoundingClientRect();
+          const text = label.querySelector("span")!.getBoundingClientRect();
+          return {
+            left: checkbox.left,
+            textLeft: text.left,
+            centerDifference: Math.abs(
+              (checkbox.top + checkbox.bottom - text.top - text.bottom) / 2,
+            ),
+            height: row.height,
+          };
+        }),
+      );
+    for (const item of positions) {
+      expect(item.left).toBeCloseTo(positions[0].left);
+      expect(item.textLeft).toBeCloseTo(positions[0].textLeft);
+      expect(item.textLeft).toBeGreaterThan(item.left);
+      expect(item.centerDifference).toBeLessThan(1);
+      expect(item.height).toBeGreaterThanOrEqual(width < 820 ? 44 : 36);
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+}

@@ -87,12 +87,12 @@ export default function PushSettings() {
         depends on your phone, browser and the daily scheduler. On iPhone, open
         MarketQuest from its Home Screen icon.
       </p>
-      <fieldset>
+      <fieldset className="notification-categories">
         <legend>Device notification categories</legend>
         {Object.entries(pushCategories).map(([key, category]) => {
           const id = key as PushCategory;
           return (
-            <label className="check" key={key}>
+            <label key={key}>
               <input
                 type="checkbox"
                 checked={categories.includes(id)}
@@ -104,7 +104,7 @@ export default function PushSettings() {
                   )
                 }
               />
-              {category.label}
+              <span>{category.label}</span>
             </label>
           );
         })}

@@ -231,10 +231,12 @@ educator review. These education changes remain isolated from production.
 
 The [V1.3 review and rollback runbook](quality/v1.3/REVIEW.md) describes the
 artwork, learning adventures, private leagues and device notifications.
-The candidate uses the existing isolated infrastructure and requires a
-physical Android notification acceptance before production promotion.
+Physical Android review acceptance was recorded on 8 December 2026 at
+17:04 IST. The closed app received the delayed notification, and opening it
+restored the existing session at the intended destination.
 
 The Connect device action saves the selected notification opt-in and the
 device together. Automatic renewal preserves preferences and requires an
-existing opt-in. Physical delivery and tapping through to the installed app
-remain the final device checks.
+existing opt-in. Notification category rows are tested at 320 and 1280 pixels.
+Production preflight validates the VAPID key pair, protected subscription
+tables and scheduler configuration. It uses read-only SQL and sends no push.
