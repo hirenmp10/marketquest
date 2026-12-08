@@ -218,3 +218,11 @@ navigation in the mobile menu. A real desktop Chromium app window persisted
 the local learner session and theme after relaunch and opened the offline
 guide. A physical Android and iPhone install and the hosted Google return
 still need device verification before production promotion.
+
+## Educational quality review
+
+The `review/educational-quality` branch follows the V1.2.1 maintenance
+release. The [verification report](quality/educational-quality/VERIFICATION.md)
+records the 21 paired browser journeys, curriculum checks and simulated
+learning progression. The linked learner evaluation is ready for independent
+educator review. These education changes remain isolated from production.

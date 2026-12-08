@@ -293,3 +293,18 @@ test("coach keeps an Academy topic while raising difficulty and explaining mista
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
 });
+
+test("coach keeps annual interest inputs and speaks through a worked table", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/mentor");
+  await page.getByLabel("Your question").fill("Calculate compound interest on ₹10,000 at 10% for 2 years");
+  await page.getByRole("button", { name: "Ask Coach", exact: true }).click();
+  await expect(page.getByRole("table").last()).toContainText("₹12,100.00");
+  await page.getByLabel("Ask a follow-up").fill("What about five years?");
+  await page.getByRole("button", { name: "Ask Coach", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Conversation" })).toContainText("₹16,105.10");
+  await page.getByRole("button", { name: "Explain more simply", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Conversation" })).toContainText("Picture each row");
+  await expect(page.getByRole("table").last().getByRole("row")).toHaveCount(5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});

@@ -9,6 +9,7 @@ import { claimExercise } from "./exercise-evidence";
 import { companies } from "./market";
 import { marketEvent } from "./providers";
 import { learningContexts } from "./onboarding";
+import { prerequisiteIds } from "./coach-topics";
 
 const text = z.string().trim().min(8).max(500);
 const coachSchema = z
@@ -230,9 +231,19 @@ async function generate(
   const minutes = Number(prefs.minutes || 20);
   const count = minutes <= 5 ? 1 : minutes >= 25 ? 4 : minutes >= 15 ? 3 : 2;
   let available = minutes - 2;
-  const choices = [...new Set([review, next.id, ...mastery.map((m) => m.objective), ...completed])];
+  const recentPrompts = new Set(last.flatMap(({ plan }) =>
+    ((JSON.parse(plan) as Plan).questions ?? []).filter(({ objective }) => objective).map(({ prompt }) => prompt),
+  ));
+  const nearby = objectives.filter((item) => {
+    const prerequisite = prerequisiteIds[item.id];
+    return item.world === next.world &&
+      (!prerequisite || completed.has(prerequisite) || (skills.get(prerequisite) ?? 0) >= 3);
+  });
+  const scheduled = new Set([review, next.id, ...mastery.map((m) => m.objective), ...completed]);
+  const choices = [...new Set([...scheduled, ...nearby.map(({ id }) => id)])];
   for (let i = 0; i < choices.length && questions.length <= count; i++) {
     const id = choices[i];
+    if (!scheduled.has(id) && questions.length > 1) break;
     const score = skills.get(id) ?? 0;
     const guided = outstanding.has(id) || prefs.difficulty === "Guided";
     const level = !guided && !skills.has(id)
@@ -240,14 +251,14 @@ async function generate(
       : levelForScore(guided ? Math.max(0, score - 1) : score);
     const cost = level === "Expert" ? 3 : 2;
     if (cost > available) continue;
+    const lessonScore = level === "Expert" ? 4 : lessonLevels.indexOf(level);
+    const variant = (seed % 1000) + i;
+    let base = createLesson(id, variant, lessonScore, undefined, prefs.context);
+    if (recentPrompts.has(base.scenario)) {
+      base = createLesson(id, variant + 1, lessonScore, undefined, prefs.context);
+      if (recentPrompts.has(base.scenario)) continue;
+    }
     available -= cost;
-    const base = createLesson(
-      id,
-      (seed % 1000) + i,
-      level === "Expert" ? 4 : lessonLevels.indexOf(level),
-      undefined,
-      prefs.context,
-    );
     questions.push({
       objective: id,
       level,

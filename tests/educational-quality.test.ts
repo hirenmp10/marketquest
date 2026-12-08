@@ -152,6 +152,20 @@ it("aligns daily activities with all six paths and keeps five-minute questions b
   }
 });
 
+it("rotates recurring guided checks across ready topics during short sessions", async () => {
+  const owner = await learner();
+  await transaction((tx) => tx.run("UPDATE profiles SET preferences=? WHERE id=?", [
+    JSON.stringify({ goal: "Manage my allowance", minutes: "5", difficulty: "Guided" }), owner,
+  ]));
+  const plans = [];
+  for (let date = 1; date <= 5; date++) {
+    plans.push(await prepareDaily(owner, new Date(Date.UTC(2026, 11, date, 12))));
+  }
+  const prompts = plans.flatMap((plan) => plan.questions.slice(1).map(({ prompt }) => prompt));
+  expect(new Set(prompts).size).toBeGreaterThanOrEqual(3);
+  expect(plans.every((plan) => plan.questions.length <= 2)).toBe(true);
+});
+
 it("distinguishes guided completion, independent application and delayed retention", async () => {
   const owner = await learner();
   try {
