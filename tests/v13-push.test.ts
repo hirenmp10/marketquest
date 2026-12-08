@@ -106,6 +106,53 @@ const enable = (id: string) =>
 const connect = (id: string, input: ReturnType<typeof subscription>) =>
   transaction((tx) => registerPush(tx, id, { subscription: input }));
 
+it("commits a first connection and its explicit opt-in together while renewal preserves consent", async () => {
+  config();
+  const owner = await learner(adult);
+  const other = await learner(adult);
+  const unverified = await learner({});
+  const device = subscription("first-connect");
+  const preferences = async (id: string) => {
+    const { rows } = await pg.query<{ preferences: string }>(
+      "SELECT preferences FROM profiles WHERE id=$1",
+      [id],
+    );
+    return JSON.parse(rows[0].preferences);
+  };
+  const firstConnect = (id: string) =>
+    transaction((tx) =>
+      registerPush(tx, id, {
+        subscription: device,
+        categories: ["mission", "revision"],
+      }),
+    );
+  try {
+    await expect(connect(owner, device)).rejects.toMatchObject({ status: 403 });
+    await expect(firstConnect(unverified)).rejects.toMatchObject({
+      status: 403,
+    });
+    await firstConnect(owner);
+    await connect(owner, device);
+    expect(await preferences(owner)).toEqual({
+      ...prefs,
+      push: { enabled: true, categories: ["mission", "revision"] },
+    });
+    expect(
+      (await pg.query("SELECT 1 FROM push_devices WHERE owner=$1", [owner]))
+        .rows,
+    ).toHaveLength(1);
+    await expect(firstConnect(other)).rejects.toMatchObject({ status: 409 });
+    expect(await preferences(other)).toEqual(prefs);
+    expect(await preferences(unverified)).toEqual(prefs);
+  } finally {
+    await pg.query("DELETE FROM profiles WHERE id IN ($1,$2,$3)", [
+      owner,
+      other,
+      unverified,
+    ]);
+  }
+});
+
 it("allows only the explicitly supported HTTPS push destinations", () => {
   for (const endpoint of [
     "https://fcm.googleapis.com/fcm/send/a:b",

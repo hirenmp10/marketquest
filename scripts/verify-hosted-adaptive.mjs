@@ -1,11 +1,12 @@
 // Opt in only on an unassigned build pointed at the isolated Supabase project.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { randomBytes, randomUUID } from "node:crypto";
+import { createECDH, randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { createClient } from "@supabase/supabase-js";
 import postgres from "postgres";
+import { generateVAPIDKeys } from "web-push";
 
 if (process.env.MQ_VERIFY_ADAPTIVE_HOSTED === "1") await verify();
 
@@ -43,6 +44,9 @@ async function verify() {
     connect_timeout: 10,
   });
   const fixtures = [];
+  const pushReview = process.env.MQ_VERIFY_PUSH_REVIEW === "1";
+  const vapid = pushReview ? generateVAPIDKeys() : null;
+  if (pushReview) assert.equal(process.env.MQ_ISOLATED_REVIEW, "true");
   const server = spawn(
     process.execPath,
     [
@@ -53,7 +57,17 @@ async function verify() {
       "--port",
       "3148",
     ],
-    { stdio: "ignore" },
+    {
+      stdio: "ignore",
+      env: vapid ? {
+        ...process.env,
+        WEB_PUSH_ENABLED: "true",
+        WEB_PUSH_PUBLIC_KEY: vapid.publicKey,
+        WEB_PUSH_PRIVATE_KEY: vapid.privateKey,
+        WEB_PUSH_STORAGE_KEY: randomBytes(32).toString("base64url"),
+        WEB_PUSH_SUBJECT: "mailto:testing@example.test",
+      } : process.env,
+    },
   );
 
   async function command(op, token, data, status = 200, requestOrigin = origin) {
@@ -177,6 +191,33 @@ async function verify() {
     assert.equal(beginner.privateLearning, null);
     assert.equal(beginner.next, "1-1");
     await command("group", guard.token, { action: "create", value: "QA" }, 403);
+
+    if (vapid) {
+      await command("profile", adult.token, {
+        name: "Push fixture", adult: true, share: false, level: "Beginner",
+        goal: "Build a savings habit", minutes: "5", reminder: "18:00", remind: false,
+        topics: "", assessment: "skip", avatar: "Compass",
+      });
+      const subscription = {
+        endpoint: "https://fcm.googleapis.com/fcm/send/hosted-fixture-" + randomUUID(),
+        keys: {
+          p256dh: createECDH("prime256v1").generateKeys().toString("base64url"),
+          auth: randomBytes(16).toString("base64url"),
+        },
+      };
+      const data = { subscription, categories: ["revision"] };
+      await command("pushConnect", guard.token, data, 403);
+      await command("pushConnect", adult.token, { subscription }, 403);
+      const { state } = await command("pushConnect", adult.token, data);
+      assert.deepEqual(state.devicePush, { enabled: true, categories: ["revision"] });
+      const { result } = await command("pushInfo", adult.token);
+      assert.equal(result.key, vapid.publicKey);
+      assert.equal(result.devices, 1);
+      await command("pushPreferences", adult.token, { enabled: false, categories: [] });
+      assert.equal((await command("pushInfo", adult.token)).result.devices, 0);
+      console.log("Hosted Push verification passed: the first connection saved opt-in and one device, guardian and renewal guards held, and opt-out removed the fixture device.");
+      return;
+    }
 
     for (const owner of [guard, adult])
       for (const level of ["Foundation", "Practice", "Mastery", "Expert"]) {

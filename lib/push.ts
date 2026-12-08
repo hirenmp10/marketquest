@@ -21,9 +21,10 @@ const categories = Object.keys(pushCategories) as [
   PushCategory,
   ...PushCategory[],
 ];
+const preferenceCategories = z.array(z.enum(categories)).max(categories.length);
 export const pushPreferences = z.object({
   enabled: z.boolean(),
-  categories: z.array(z.enum(categories)).max(6),
+  categories: preferenceCategories,
 });
 const validKey = (size: number) =>
   z
@@ -143,6 +144,20 @@ export async function pushInfo(tx: Tx, owner: string) {
   );
   return { key: config.vapidDetails.publicKey, devices: count.n };
 }
+async function savePushPreferences(
+  tx: Tx,
+  owner: string,
+  previous: Preferences,
+  prefs: z.infer<typeof pushPreferences>,
+) {
+  await tx.run("UPDATE profiles SET preferences=? WHERE id=?", [
+    JSON.stringify({
+      ...previous,
+      push: { ...prefs, categories: [...new Set(prefs.categories)] },
+    }),
+    owner,
+  ]);
+}
 export async function setPushPreferences(tx: Tx, owner: string, data: unknown) {
   const prefs = pushPreferences.parse(data);
   const [record] = await tx.rows<{ preferences: string }>(
@@ -159,30 +174,34 @@ export async function setPushPreferences(tx: Tx, owner: string, data: unknown) {
     );
   if (prefs.enabled && !prefs.categories.length)
     throw new DomainError("Choose at least one notification category.");
-  await tx.run("UPDATE profiles SET preferences=? WHERE id=?", [
-    JSON.stringify({
-      ...JSON.parse(record.preferences),
-      push: { ...prefs, categories: [...new Set(prefs.categories)] },
-    }),
-    owner,
-  ]);
+  await savePushPreferences(tx, owner, JSON.parse(record.preferences), prefs);
   if (!prefs.enabled)
     await tx.run("DELETE FROM push_devices WHERE owner=?", [owner]);
 }
 export async function registerPush(tx: Tx, owner: string, input: unknown) {
   const config = configuration();
   const record = config && (await recipient(tx, owner, new Date()));
-  if (!config || !record?.prefs.push?.enabled)
+  if (!config || !record)
+    throw new DomainError(
+      "Device notifications require an eligible, verified adult account.",
+      403,
+    );
+  const {
+    subscription,
+    previous,
+    categories: selected,
+  } = z
+    .object({
+      subscription: pushSubscription,
+      previous: z.string().max(2048).optional(),
+      categories: preferenceCategories.min(1).optional(),
+    })
+    .parse(input);
+  if (!selected && !record.prefs.push?.enabled)
     throw new DomainError(
       "Enable device notifications before connecting a device.",
       403,
     );
-  const { subscription, previous } = z
-    .object({
-      subscription: pushSubscription,
-      previous: z.string().max(2048).optional(),
-    })
-    .parse(input);
   const id = deviceId(subscription.endpoint);
   const [occupied] = await tx.rows<{ owner: string }>(
     "SELECT owner FROM push_devices WHERE id=?",
@@ -215,6 +234,13 @@ export async function registerPush(tx: Tx, owner: string, input: unknown) {
       new Date().toISOString(),
     ],
   );
+  // An explicit Connect action saves consent and the device in the same transaction.
+  // Renewal requests omit categories and keep the existing opt-in and preferences.
+  if (selected)
+    await savePushPreferences(tx, owner, record.prefs, {
+      enabled: true,
+      categories: selected,
+    });
 }
 export async function removePush(tx: Tx, owner: string, data: unknown) {
   const endpoint = z.string().max(2048).parse(data);

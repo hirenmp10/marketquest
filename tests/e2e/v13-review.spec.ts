@@ -108,3 +108,89 @@ for (const mobile of [false, true]) {
     },
   );
 }
+
+test("Connect device sends the selected categories only after browser permission", async ({
+  page,
+}) => {
+  const subscription = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/browser-fixture",
+    keys: { p256dh: "fixture-public-key", auth: "fixture-auth-key" },
+  };
+  await page.addInitScript((data) => {
+    let permission: NotificationPermission = "default";
+    Object.defineProperty(Notification, "permission", {
+      get: () => permission,
+    });
+    Notification.requestPermission = async () => {
+      permission = "granted";
+      return permission;
+    };
+    const device = { endpoint: data.endpoint, toJSON: () => data };
+    Object.defineProperty(navigator.serviceWorker, "getRegistration", {
+      value: async () => ({
+        active: {},
+        pushManager: {
+          getSubscription: async () => null,
+          subscribe: async () => device,
+        },
+      }),
+    });
+  }, subscription);
+
+  let connected = false;
+  const explicitConnections: unknown[] = [];
+  await page.route("**/api/game", async (route) => {
+    const { op, data } = route.request().postDataJSON();
+    if (op === "pushInfo") {
+      await route.fulfill({
+        json: {
+          result: { key: "AQID", devices: Number(connected) },
+          state: null,
+        },
+      });
+    } else if (op === "pushConnect") {
+      if (data.categories) explicitConnections.push(data);
+      connected = true;
+      const response = await route.fetch({
+        postData: JSON.stringify({ op: "state" }),
+      });
+      const { state } = await response.json();
+      await route.fulfill({
+        json: {
+          state: {
+            ...state,
+            devicePush: { enabled: true, categories: ["revision"] },
+          },
+          result: null,
+        },
+      });
+    } else {
+      await route.continue();
+    }
+  });
+
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Check device availability" }).click();
+  await page
+    .getByRole("checkbox", { name: "Due revision", exact: true })
+    .check();
+  await page
+    .getByRole("checkbox", { name: "Daily mission", exact: true })
+    .uncheck();
+  const connect = page.getByRole("button", {
+    name: "Connect device and save categories",
+  });
+  await connect.click();
+  await expect(page.getByText(/Permission granted/)).toBeVisible();
+  expect(explicitConnections).toEqual([]);
+  await connect.click();
+  await expect(
+    page.getByText("1 connected device", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Test with the app closed" }),
+  ).toBeEnabled();
+  expect(explicitConnections).toEqual([
+    { subscription, categories: ["revision"] },
+  ]);
+});

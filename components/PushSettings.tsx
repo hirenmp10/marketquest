@@ -173,7 +173,12 @@ export default function PushSettings() {
                   userVisibleOnly: true,
                   applicationServerKey: publicKey(known.key),
                 }));
-              if (await cmd("pushConnect", { subscription: device.toJSON() })) {
+              if (
+                await cmd("pushConnect", {
+                  subscription: device.toJSON(),
+                  categories,
+                })
+              ) {
                 await status();
                 setMessage(
                   "This device is connected. Send a test to check delivery.",

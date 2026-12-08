@@ -233,3 +233,8 @@ The [V1.3 review and rollback runbook](quality/v1.3/REVIEW.md) describes the
 artwork, learning adventures, private leagues and device notifications.
 The candidate uses the existing isolated infrastructure and requires a
 physical Android notification acceptance before production promotion.
+
+The Connect device action saves the selected notification opt-in and the
+device together. Automatic renewal preserves preferences and requires an
+existing opt-in. Physical delivery and tapping through to the installed app
+remain the final device checks.
