@@ -58,6 +58,25 @@ export default function PushSettings() {
     if (response) setInfo(response.result);
     return response?.result;
   }
+  async function sendTest(background: boolean) {
+    const device = await (
+      await navigator.serviceWorker.getRegistration()
+    )?.pushManager?.getSubscription();
+    if (!device) {
+      setMessage("Connect this device first.");
+      return;
+    }
+    const payload = background
+      ? { endpoint: device.endpoint, background: true }
+      : device.endpoint;
+    if (await cmd("pushTest", payload)) {
+      setMessage(
+        background
+          ? "Background test queued. Close MarketQuest now and check the notification tray in about 15 seconds."
+          : "The push service accepted the test. Check your phone notifications.",
+      );
+    }
+  }
   if (s.privateLearning) return null;
   const disabled = busy || working;
   return (
@@ -125,11 +144,16 @@ export default function PushSettings() {
                 return;
               }
               // The browser permission request must retain the user's button gesture.
-              const permission =
-                Notification.permission === "default"
-                  ? await Notification.requestPermission()
-                  : Notification.permission;
-              if (permission !== "granted") {
+              if (Notification.permission === "default") {
+                const permission = await Notification.requestPermission();
+                setMessage(
+                  permission === "granted"
+                    ? "Permission granted. Tap Connect device to finish."
+                    : "Allow MarketQuest notifications in your browser settings to connect this device.",
+                );
+                return;
+              }
+              if (Notification.permission !== "granted") {
                 setMessage(
                   "Allow MarketQuest notifications in your browser settings to connect this device.",
                 );
@@ -143,10 +167,6 @@ export default function PushSettings() {
                 );
                 return;
               }
-              if (
-                !(await cmd("pushPreferences", { enabled: true, categories }))
-              )
-                return;
               const device =
                 (await registration.pushManager.getSubscription()) ??
                 (await registration.pushManager.subscribe({
@@ -171,23 +191,16 @@ export default function PushSettings() {
             <button
               className="secondary"
               disabled={disabled}
-              onClick={() =>
-                void run(async () => {
-                  const device = await (
-                    await navigator.serviceWorker.getRegistration()
-                  )?.pushManager?.getSubscription();
-                  if (!device) {
-                    setMessage("Connect this device first.");
-                    return;
-                  }
-                  if (await cmd("pushTest", device.endpoint))
-                    setMessage(
-                      "The push service accepted the test. Check your phone notifications.",
-                    );
-                })
-              }
+              onClick={() => void run(() => sendTest(false))}
             >
               Send a test
+            </button>
+            <button
+              className="secondary"
+              disabled={disabled}
+              onClick={() => void run(() => sendTest(true))}
+            >
+              Test with the app closed
             </button>
             <button
               className="secondary"

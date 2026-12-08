@@ -5,8 +5,9 @@ import { observations } from "@/lib/observations";
 import { getHeadlines } from "@/lib/news";
 import { isolatedReviewOrigin, readCommand } from "@/lib/request";
 import { administer } from "@/lib/admin";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { z, ZodError } from "zod";
+import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { transaction, DomainError, mode, type Tx } from "@/lib/db";
@@ -35,6 +36,7 @@ import { calculators, calculate, expenseCategories } from "@/lib/finance";
 import { pushInfo, registerPush, removePush, setPushPreferences, testPush } from "@/lib/push";
 import type { PrivateLearning } from "@/lib/privacy";
 export const runtime = "nodejs";
+export const maxDuration = 30;
 const short = z.string().trim().min(1).max(80),
   symbol = z.enum(companies.map((c) => c.symbol));
 const profile = z.object({
@@ -469,7 +471,15 @@ export async function POST(req: NextRequest) {
       result = await prepareDaily(id, undefined, true, consent?.cloudConsent === geminiPilotConsent);
     }
     if (op === "pushInfo") result = await transaction((tx) => pushInfo(tx, id));
-    if (op === "pushTest") result = await testPush(id, data);
+    if (op === "pushTest") {
+      const test = z.union([z.string(), z.object({ endpoint: z.string(), background: z.literal(true) })]).parse(data);
+      result = typeof test === "string" ? await testPush(id, test) : await testPush(id, test.endpoint, (send) => {
+        after(async () => {
+          await delay(12000);
+          if (!await send().catch(() => false)) console.warn("MarketQuest background test delivery unconfirmed");
+        });
+      });
+    }
     if (op === "aiQuota") result = await geminiPilotStatus(id);
     if (op === "news") result = await getHeadlines();
     if (op === "observations")

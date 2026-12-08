@@ -63,7 +63,7 @@ test("guest onboarding, learning, trading, lab, league and deletion", async ({
   await expect(
     page.getByRole("heading", { name: "Student explorers" }),
   ).toBeVisible();
-  await expect(page.locator(".quickrow")).toContainText("40 XP");
+  await expect(page.locator(".quickrow")).toContainText("0 learning points");
   await page.goto("/profile");
   await page
     .getByRole("button", { name: "Delete account", exact: true })

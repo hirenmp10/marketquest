@@ -73,11 +73,12 @@ candidate in Android Chrome, install from the browser menu and open the
 launcher icon. In Profile & settings, check device availability, choose a
 category, connect the device and grant permission. Tap **Send a test** and
 check the phone's notification tray. Tap the notification to verify its
-destination. Close the app and leave the chosen category and settings
-eligible for the next 18:30–19:29 IST scheduler window. Confirm that a
-notification arrives while the app is closed, tap it, and check that the
-session restores. Repeat on a supported iPhone installed from Safari when
-a physical device is available. Desktop or WebKit automation is separate
+destination. Tap **Test with the app closed**, close the app immediately,
+and look for the test in about 15 seconds. Tap it and verify that the
+session restores. The unassigned review build leaves the existing pilot
+alias and its clock-driven scheduler untouched. It uses the same delivery
+function for this delayed test and scheduled notifications. Repeat on a
+supported iPhone installed from Safari when a physical device is available. Desktop or WebKit automation is separate
 evidence.
 
 The review requires one tested Android device. If VAPID is absent, create
@@ -110,3 +111,24 @@ verified. The push subject is a contact address. It does not send mail.
 
 The educational review remains subject to independent educator review and
 human transfer evidence. The synthetic journeys measure product behavior.
+
+## Paired screenshots
+
+The same fresh synthetic learner and browser dimensions were used on both
+builds. The phone used the dark appearance at 412 × 870. The desktop used
+the light appearance at 1280 × 790. The candidate map is expanded to show
+the new world selector.
+
+| View | Educational baseline | V1.3 candidate |
+| --- | --- | --- |
+| Phone home | [Before](gallery/before-home-mobile.png) | [After](gallery/after-home-mobile.png) |
+| Phone Academy | [Before](gallery/before-atlas-mobile.png) | [After](gallery/after-atlas-mobile.png) |
+| Desktop home | [Before](gallery/before-home-desktop.png) | [After](gallery/after-home-desktop.png) |
+| Desktop Academy | [Before](gallery/before-atlas-desktop.png) | [After](gallery/after-atlas-desktop.png) |
+| Adventure worked decision | | [Phone](gallery/after-adventure-mobile.png) · [Desktop](gallery/after-adventure-desktop.png) |
+
+The installed-mode upgrade check used one origin and one browser session.
+Switching from the educational build to the candidate replaced the worker's
+public cache from v3 to v4. The manifest identity, session, progress, XP,
+orders and wallet matched across the upgrade. The public field guide loaded
+with the browser set offline.

@@ -344,7 +344,11 @@ async function dispatch(config: PushConfig, item: Delivery) {
     return false;
   }
 }
-export async function testPush(owner: string, data: unknown) {
+export async function testPush(
+  owner: string,
+  data: unknown,
+  defer?: (send: () => Promise<boolean>) => void,
+) {
   const config = configuration();
   if (!config)
     throw new DomainError("Device notifications are unavailable.", 503);
@@ -359,8 +363,12 @@ export async function testPush(owner: string, data: unknown) {
     if (!device || !record?.prefs.push?.enabled)
       throw new DomainError("Connect this device before testing.", 403);
     await rate(tx, "push-test/" + owner, 2, 15 * 60000);
-    return { device, slot: "test", category: "test", ttl: 0 };
+    return { device, slot: "test", category: "test", ttl: defer ? 120 : 0 };
   });
+  if (defer) {
+    defer(() => dispatch(config, item));
+    return { scheduled: true };
+  }
   if (!(await dispatch(config, item)))
     throw new DomainError(
       "The push service did not accept the test. Reconnect this device and try again.",

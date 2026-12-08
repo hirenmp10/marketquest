@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { useState } from "react";
 import { QrCode, Share2 } from "lucide-react";
 import { Dialog } from "./shared";
@@ -77,9 +78,9 @@ export default function ShareLink({
             </button>
           </div>
           {/* The QR image is generated locally and its encoded URL is provided above. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           {qr && (
-            <img
+            <Image
+              unoptimized
               src={qr}
               width={224}
               height={224}

@@ -41,9 +41,11 @@ test("two learners share a private quiz and simulated budget, and can revoke acc
     await owner
       .getByRole("button", { name: "Create league", exact: true })
       .click();
-    const code = await owner.locator("code").innerText();
-    await guest.goto("/friends");
-    await guest.getByLabel("Invitation code").fill(code);
+    await owner.getByRole("button", { name: "Share private invitation" }).click();
+    const link = await owner.getByRole("textbox", { name: "Shareable link" }).inputValue();
+    await guest.goto(link);
+    await expect(guest.getByLabel("Invitation code")).toHaveValue(/[a-f0-9]{32}/);
+    expect(new URL(guest.url()).hash).toBe("");
     await guest
       .getByRole("button", { name: "Join league", exact: true })
       .click();

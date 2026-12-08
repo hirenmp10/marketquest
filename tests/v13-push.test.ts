@@ -10,6 +10,7 @@ import {
   registerPush,
   sendScheduledPush,
   setPushPreferences,
+  testPush,
 } from "../lib/push";
 
 const pg = new PGlite();
@@ -201,6 +202,31 @@ it("cleans up an expired device without sending outside opted-in categories", as
   expect(
     (await pg.query("SELECT 1 FROM push_devices WHERE owner=$1", [owner])).rows,
   ).toHaveLength(0);
+});
+
+it("queues a closed-app test and rechecks consent before handing it to the push service", async () => {
+  config();
+  const id = await learner(adult);
+  await enable(id);
+  const device = subscription("background");
+  await connect(id, device);
+  const deliver = vi.fn(() =>
+    Promise.resolve(new Response(null, { status: 201 })),
+  );
+  vi.stubGlobal("fetch", deliver);
+  const later = vi.fn<(send: () => Promise<boolean>) => void>();
+  expect(await testPush(id, device.endpoint, later)).toEqual({
+    scheduled: true,
+  });
+  expect(deliver).not.toHaveBeenCalled();
+  expect(await later.mock.calls[0][0]()).toBe(true);
+  expect(deliver).toHaveBeenCalledTimes(1);
+  await testPush(id, device.endpoint, later);
+  await transaction((tx) =>
+    setPushPreferences(tx, id, { enabled: false, categories: [] }),
+  );
+  expect(await later.mock.calls[1][0]()).toBe(false);
+  expect(deliver).toHaveBeenCalledTimes(1);
 });
 
 it("displays push payloads and opens only the accepted same-origin worker destinations", async () => {
