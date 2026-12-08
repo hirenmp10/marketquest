@@ -1,4 +1,5 @@
 "use client";
+import { captureInvitation } from "./invitation";
 import { readOnboarding } from "@/lib/onboarding";
 import { independentGameResults } from "@/lib/game-operations";
 import { useLearningReminders } from "./useLearningReminders";
@@ -304,6 +305,7 @@ export default function Game({
     }
     applyTheme(t);
     queueMicrotask(() => setTheme(t));
+    captureInvitation();
     const pop = () => {
       const p = location.pathname.split("/")[1] || "home";
       if (views.includes(p as View)) setView(p as View);

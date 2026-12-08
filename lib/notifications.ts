@@ -7,48 +7,10 @@ import { createClient } from "@supabase/supabase-js";
 import { dayIST, objectives } from "./curriculum";
 import { mode, transaction, type Tx } from "./db";
 import { seed } from "./lessons";
+import { sendScheduledPush } from "./push";
 import { learningPrivacy } from "./privacy";
-export const timeZones = [
-  "Asia/Kolkata",
-  "Asia/Singapore",
-  "Europe/London",
-  "America/New_York",
-  "UTC",
-] as const;
-type Preferences = {
-  remind?: string;
-  reminder?: string;
-  zone?: string;
-  emailRemind?: boolean;
-  quietFrom?: string;
-  quietUntil?: string;
-};
-export function reminderWindow(p: Preferences, date: Date) {
-  const zone = timeZones.includes(p.zone as (typeof timeZones)[number])
-    ? p.zone
-    : "Asia/Kolkata";
-  const clock = new Intl.DateTimeFormat("en-GB", {
-    timeZone: zone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
-  const start = p.quietFrom || "21:00",
-    end = p.quietUntil || "08:00",
-    quiet =
-      start > end
-        ? clock >= start || clock < end
-        : clock >= start && clock < end;
-  return {
-    due: p.remind === "on" && clock >= (p.reminder || "18:00") && !quiet,
-    day: new Intl.DateTimeFormat("en-CA", {
-      timeZone: zone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(date),
-  };
-}
+import { reminderWindow, type ReminderPreferences } from "./reminder-window";
+export { reminderWindow, timeZones } from "./reminder-window";
 export interface NotificationProvider {
   send(owner: string, body: string, key: string): Promise<void>;
 }
@@ -131,7 +93,7 @@ export async function buildReminders(tx: Tx, date: Date) {
   for (const p of all) {
     const privateLearning = privacyByOwner.get(p.id);
     if (privateLearning === "suspended") continue;
-    const prefs = JSON.parse(p.preferences) as Preferences & { onboarding?: string };
+    const prefs = JSON.parse(p.preferences) as ReminderPreferences & { onboarding?: string };
     const tour = readOnboarding(prefs.onboarding);
     if (!p.onboarded && !p.has_learning && tour?.status !== "complete" && tour?.status !== "skipped") continue;
     const { due, day } = reminderWindow(prefs, date);
@@ -260,5 +222,9 @@ export async function runSchedule(date: Date, provider = emailProvider()) {
         failed++;
       }
     }
-  return { created, prepared, delivered, failed };
+  const push = await sendScheduledPush(date).catch(() => {
+    console.error("MarketQuest background push checks did not complete");
+    return { pushAccepted: 0, pushUnconfirmed: 0, pushUnavailable: true };
+  });
+  return { created, prepared, delivered, failed, ...push };
 }

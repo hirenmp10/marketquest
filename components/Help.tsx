@@ -19,6 +19,7 @@ const guide = [
     ["Difficulty, hints and revision", "Every eligible learner can choose Foundation, Practice, Mastery or Expert in any lesson. Your recommended level is based on your answers in that topic. In a lesson, use Explain this more simply, Show another example or Show a hint if you need help. Mistakes and missed days leave earned mastery intact."],
     ["Daily practice and Finance Coach", "Quests has a short core practice and separate optional exploration. It revisits recent unresolved mistakes and due topics. Coach uses reviewed curriculum references. In an annual-interest calculation, try changing one input or asking why the next row grows. Context stays in the open conversation. In Difficulty and privacy, you can choose a level or allow Coach to use your learning history or virtual portfolio summary."],
     ["Placement and evidence", "In Academy, the optional placement check starts in topics you select and recommends a level for each. It awards no XP or mastery. The progress guide distinguishes opening a lesson, completing it, answering with help, applying an idea independently, earning mastery, and confirming it after a delay. Open any level whenever you are ready to explore it."],
+    ["Map and adventures", "Expand the world map to jump to an Academy skill tree. In Quests, open a financial adventure or a multi-topic boss review. Decisions use fictional values and leave account balances and XP untouched. Try the interest sliders to compare ending balances."],
     ["Learning preferences", "Choose your goals, 5–30 minutes of study time and the kind of examples you relate to in Profile & settings. Example settings do not limit what you can learn. Restart the tour from this guide any time."],
   ] },
   { title: "Virtual money", entries: [
@@ -26,6 +27,8 @@ const guide = [
     ["Finance lab", "Use calculators to compare savings, loan and investment scenarios. Results illustrate assumptions and do not predict actual returns."],
   ] },
   { title: "Community and account security", entries: [
+    ["Share or join a private league", "Open More to share the permanent app link through your phone, the clipboard or a QR code. A league owner can share, replace or revoke a private invitation. The link never grants membership by itself. A verified adult must opt in and confirm joining. On another device, reopen the original invitation if it is absent after sign-in."],
+    ["Phone notifications", "In Profile & settings, eligible adults can check availability, choose categories, connect each device and send a test. iPhone delivery requires an app launched from its Home Screen icon and compatible iOS. Settings include quiet hours, time zone and a preferred time. The free daily scheduler runs around 18:30–19:29 IST. A reminder may be skipped when its conditions do not fit that run. Turning off all devices ends background delivery."],
     ["Friends league", "Eligible adults can opt into private learning leagues. The weekly group target combines a knowledge quiz and a fictional budget. Trading volume earns no credit. Review sharing preferences before joining."],
     ["Profile, privacy and sign-out", "Manage study preferences, reminders, sharing, passwords and sign-out in Profile & settings. Use Terms & privacy for information about what the workspace stores."],
   ] },

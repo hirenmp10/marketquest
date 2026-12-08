@@ -37,10 +37,12 @@ export default function PrivacyNotice() {
         </p>
         <p>
           Guardian-managed learning stays private. League sharing is optional
-          for verified adults and shares only their nickname and learning XP
-          with league members. We do not use targeted ads. Production lessons
+          for verified adults. League members see nicknames, learning points,
+          and badge counts only when the adult chooses to share them. We do not use targeted ads. Production lessons
           and mentor answers use MarketQuest curriculum.
         </p>
+        <h2>Device notifications</h2>
+        <p>Verified adults can opt in from Profile &amp; settings. To deliver messages to a subscribed device, we store its browser push address and keys in encrypted form. Browser push services receive a short encrypted message with a generic reminder. You can disconnect a device or turn off delivery on all devices. Unused subscriptions expire after 60 days.</p>
         <h2>Your choices</h2>
         <p>
           In Profile &amp; settings you can correct preferences, withdraw

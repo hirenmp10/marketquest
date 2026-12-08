@@ -1,4 +1,5 @@
 "use client";
+import PushSettings, { disconnectBrowserPush } from "./PushSettings";
 import { explorerAvatars, avatarXp } from "@/lib/curriculum";
 import { learningContexts, learningGoals, learningTimes, lessonDifficulties } from "@/lib/onboarding";
 import { useState } from "react";
@@ -31,6 +32,7 @@ export default function Profile({
     [topics, setTopics] = useState(p.topics || ""),
     [adult, setAdult] = useState(!!s.profile.adult),
     [share, setShare] = useState(!!s.profile.share),
+    [shareAchievements, setShareAchievements] = useState(Boolean(p.shareAchievements)),
     [assessment, setAssessment] = useState(p.assessment || "skip"),
     [avatar, setAvatar] = useState(p.avatar || "Compass"),
     [del, setDel] = useState(false),
@@ -66,6 +68,7 @@ export default function Profile({
                 topics,
                 adult: !s.privateLearning && adult,
                 share: !s.privateLearning && share,
+                shareAchievements: !s.privateLearning && share && shareAchievements,
                 assessment,
                 avatar,
               })
@@ -244,7 +247,12 @@ export default function Profile({
               disabled={!adult}
               onChange={(e) => setShare(e.target.checked)}
             />
-            Share my nickname and learning XP in joined private leagues
+            Share my nickname and learning points in joined private leagues
+          </label>
+          <label className="check">
+            <input type="checkbox" disabled={!share} checked={share && shareAchievements}
+              onChange={(event) => setShareAchievements(event.target.checked)} />
+            Share my world badge count with my leagues
           </label>
           {s.profile.share && !share ? (
             <p>Saving withdraws your membership and closes leagues you own.</p>
@@ -256,6 +264,7 @@ export default function Profile({
           </button>
         </form>
         <div>
+          <PushSettings />
           <section className="panel feature">
             <h2>Workspace</h2>
             <Chip>
@@ -331,6 +340,7 @@ export default function Profile({
             onClick={async () => {
               if (await cmd("delete", confirm)) {
                 const auth = await getAuth();
+                await disconnectBrowserPush(cmd).catch(() => {});
                 await auth?.auth.signOut();
                 location.reload();
               }

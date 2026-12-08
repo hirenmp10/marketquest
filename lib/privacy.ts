@@ -21,6 +21,12 @@ function guardianConsentIsCurrent(value: unknown, now: number) {
   );
 }
 
+export function verifiedAdult(metadata: Record<string, unknown>, now = Date.now()) {
+  return !Object.hasOwn(metadata, "marketquest_guardian_consent") &&
+    validPastDate(metadata.marketquest_adult_verified_at, now) &&
+    metadata.marketquest_adult_revoked_at == null;
+}
+
 export function learningPrivacy(
   metadata: Record<string, unknown>,
   authUrl?: string,
@@ -31,7 +37,7 @@ export function learningPrivacy(
       ? "guardian"
       : "suspended";
   return authUrl?.trim() === productionSupabase &&
-    !validPastDate(metadata.marketquest_adult_verified_at, now)
+    !verifiedAdult(metadata, now)
     ? "unverified"
     : null;
 }

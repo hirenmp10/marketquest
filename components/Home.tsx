@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useGame, Island, TextLink, Spark } from "./shared";
 import { worlds, objectives, levelOf } from "@/lib/curriculum";
+import { levelForScore } from "@/lib/learning";
 import { readOnboarding } from "@/lib/onboarding";
 import { money } from "@/lib/market";
 export default function Home() {
@@ -36,6 +37,10 @@ export default function Home() {
   const revision = s.mastery
     .filter((m) => m.review <= s.today)
     .sort((a, b) => a.score - b.score)[0];
+  const activeLevel = levelForScore(s.mastery.find((item) => item.objective === next.id)?.score ?? 0);
+  const revisiting = objectives.find((item) => item.id === revision?.objective);
+  const mission = revisiting ? "Revisit a concept" : !s.completed.length && activeLevel === "Foundation"
+    ? "Your first learning mission" : activeLevel === "Expert" || challenge ? "Put your knowledge to work" : "Build your next skill";
   const start = (id = next.id, expert = false) => {
     sessionStorage.setItem("mq-open-objective", id);
     if (expert) sessionStorage.setItem("mq-open-level", "Expert");
@@ -151,7 +156,7 @@ export default function Home() {
         </span>
         <div>
           <h2>Today’s learning plan</h2>
-          <p>{s.studyPlan.minutes} minutes · practise a topic and revisit what’s due.</p>
+          <p><strong>{mission}.</strong> {revisiting?.title ?? next.title} · {s.studyPlan.minutes} minutes</p>
         </div>
         <button
           className="secondary"
@@ -315,6 +320,10 @@ export default function Home() {
             <b>{xp % 200} / 200 XP</b>
           </div>
           <progress max={200} value={xp % 200} />
+          {s.groups.length > 0 && <button className="quickrow" onClick={() => go("friends")}>
+            <Target /><span className="grow"><b>Private learning league</b><small>{s.groups.length} joined {s.groups.length === 1 ? "league" : "leagues"}</small></span>
+            <ChevronRight size={16} />
+          </button>}
           <button className="quickrow" onClick={() => go("quests")}>
             <Flag />
             <span className="grow">

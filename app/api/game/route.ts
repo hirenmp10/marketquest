@@ -28,10 +28,11 @@ import { startAssessment, gradeAssessment } from "@/lib/assessment";
 import { answerPlacement, placementAnswer, placementTopics, startPlacement } from "@/lib/placement";
 import { timeZones } from "@/lib/notifications";
 import { contribute } from "@/lib/challenges";
-import { groupAction, leaveMembership } from "@/lib/social";
+import { blockMember, groupAction, leaveMembership, requireLeagueEligibility } from "@/lib/social";
 import { prepareDraft, mentorReply, adaptiveMentor, geminiPilotStatus } from "@/lib/ai";
 import { geminiPilotConsent } from "@/lib/gemini-pilot";
 import { calculators, calculate, expenseCategories } from "@/lib/finance";
+import { pushInfo, registerPush, removePush, setPushPreferences, testPush } from "@/lib/push";
 import type { PrivateLearning } from "@/lib/privacy";
 export const runtime = "nodejs";
 const short = z.string().trim().min(1).max(80),
@@ -40,6 +41,7 @@ const profile = z.object({
   name: z.string().trim().min(2).max(32),
   adult: z.boolean(),
   share: z.boolean(),
+  shareAchievements: z.boolean().optional(),
   level: z.enum(["Beginner", "Some experience", "Confident"]),
   goal: short,
   minutes: z.enum(learningTimes),
@@ -62,9 +64,12 @@ const profile = z.object({
   avatar: z.enum(explorerAvatars),
 });
 async function action(tx: Tx, id: string, op: string, data: unknown, privateLearning: PrivateLearning) {
-  if (privateLearning && ["group", "groupTask", "removeMember"].includes(op))
+  if (privateLearning && ["group", "groupTask", "removeMember", "blockMember"].includes(op))
     throw new DomainError("Learning leagues require verified adult eligibility.", 403);
   switch (op) {
+    case "pushPreferences": return setPushPreferences(tx, id, data);
+    case "pushConnect": return registerPush(tx, id, data);
+    case "pushDisconnect": return removePush(tx, id, data);
     case "gradeDaily": {
       const v = z
         .object({
@@ -118,6 +123,8 @@ async function action(tx: Tx, id: string, op: string, data: unknown, privateLear
       }
       if (p.share && !p.adult)
         throw new DomainError("Learning leagues are available to adults only");
+      if (p.share && /@/.test(p.name)) throw new DomainError("Choose a nickname without an email address before sharing.");
+      if (!p.adult) await tx.run("DELETE FROM push_devices WHERE owner=?", [id]);
       if (!p.adult || !p.share) {
         await tx.run("DELETE FROM leagues WHERE creator=?", [id]);
         await leaveMembership(tx, id);
@@ -228,19 +235,30 @@ async function action(tx: Tx, id: string, op: string, data: unknown, privateLear
         new Date().toISOString(),
       ]);
     case "groupTask":
+      await requireLeagueEligibility(tx, id);
       await rate(tx, "task/" + id, 20);
+      const groupTask = z.object({ league: z.uuid() }).parse(data);
+      const [group] = await tx.rows<{ creator: string }>("SELECT creator FROM leagues WHERE id=?", [groupTask.league]);
+      if (!group) throw new DomainError("Private league membership required", 403);
+      if (group.creator !== id) await requireLeagueEligibility(tx, group.creator);
       return contribute(tx, id, data);
     case "group": {
       const v = z
         .object({
-          action: z.enum(["create", "join", "leave", "renew"]),
+          action: z.enum(["create", "join", "leave", "renew", "revoke", "bookmark"]),
           value: short,
         })
         .parse(data);
       await rate(tx, "group/" + id, 8);
       return groupAction(tx, id, v.action, v.value);
     }
+    case "blockMember": {
+      const v = z.object({ group: z.uuid(), member: z.uuid() }).parse(data);
+      await rate(tx, "group/" + id, 8);
+      return blockMember(tx, id, v.group, v.member);
+    }
     case "removeMember": {
+      await requireLeagueEligibility(tx, id);
       const v = z.object({ group: z.uuid(), member: z.uuid() }).parse(data);
       const [g] = await tx.rows(
         "SELECT id FROM leagues WHERE id=? AND creator=?",
@@ -450,6 +468,8 @@ export async function POST(req: NextRequest) {
       const consent = z.object({ cloudConsent: z.literal(geminiPilotConsent).optional() }).optional().parse(data ?? undefined);
       result = await prepareDaily(id, undefined, true, consent?.cloudConsent === geminiPilotConsent);
     }
+    if (op === "pushInfo") result = await transaction((tx) => pushInfo(tx, id));
+    if (op === "pushTest") result = await testPush(id, data);
     if (op === "aiQuota") result = await geminiPilotStatus(id);
     if (op === "news") result = await getHeadlines();
     if (op === "observations")

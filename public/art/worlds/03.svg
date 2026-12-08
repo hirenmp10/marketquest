@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 158" fill="none">
+<defs><linearGradient id="terrain" x1="128" y1="79" x2="128" y2="147" gradientUnits="userSpaceOnUse"><stop stop-color="#2c3e65"/><stop offset="1" stop-color="#142530"/></linearGradient><radialGradient id="light"><stop stop-color="#75c9ed" stop-opacity=".22"/><stop offset="1" stop-color="#75c9ed" stop-opacity="0"/></radialGradient></defs>
+<ellipse cx="128" cy="78" rx="118" ry="73" fill="url(#light)"/>
+<path d="M16 107 63 83l62 16 64-19 49 26-31 21-78 22-79-21z" fill="url(#terrain)" stroke="#75c9ed" stroke-opacity=".37"/>
+<path d="M21 109l108 28 103-30M31 117l40 10m115 2 31-10" stroke="#75c9ed" stroke-opacity=".25"/>
+<g stroke="#75c9ed" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"><path d="M64 65l62-33 61 33zM76 70v37m22-37v37m23-37v37m23-37v37m22-37v37M62 108h126m-133 9h141"/><path stroke="#fff3cd" d="M169 46h24l-5 7m5-7-5-7M64 41H42l5 7m-5-7 5-7"/></g>
+<path d="M46 55v10m-5-5h10m153 16v10m-5-5h10M203 36v6m-3-3h6" stroke="#75c9ed" stroke-opacity=".7" stroke-linecap="round"/>
+</svg>

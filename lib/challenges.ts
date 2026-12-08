@@ -15,12 +15,13 @@ function weeklyQuiz(league: string, week: string) {
     .readUInt16BE();
   return createLesson(1 + (seed % worlds.length) + "-1", seed, 1);
 }
-export async function challenge(tx: Tx, league: string, owner: string) {
+export async function challenge(tx: Tx, league: string, owner: string, visible: string[]) {
+  const memberList = (visible.length ? visible : [owner]).map(() => "?").join(",");
   const week = weekStart(),
     l = weeklyQuiz(league, week);
   const [score] = await tx.rows<{ total: number; correct: number; paired: number }>(
-    "SELECT COUNT(*) AS total,COALESCE(SUM(q.correct),0) AS correct,COUNT(b.owner) AS paired FROM group_quizzes q LEFT JOIN group_budgets b ON b.league=q.league AND b.week=q.week AND b.owner=q.owner WHERE q.league=? AND q.week=?",
-    [league, week],
+    "SELECT COUNT(*) AS total,COALESCE(SUM(q.correct),0) AS correct,COUNT(b.owner) AS paired FROM group_quizzes q LEFT JOIN group_budgets b ON b.league=q.league AND b.week=q.week AND b.owner=q.owner WHERE q.league=? AND q.week=? AND q.owner IN (" + memberList + ")",
+    [league, week, ...(visible.length ? visible : [owner])],
   );
   const [mine] = await tx.rows<{ correct: number }>(
     "SELECT correct FROM group_quizzes WHERE league=? AND week=? AND owner=?",
@@ -32,8 +33,8 @@ export async function challenge(tx: Tx, league: string, owner: string) {
     savings: number;
     optional: number;
   }>(
-    "SELECT COUNT(*) AS n,AVG(essentials) AS essentials,AVG(savings) AS savings,AVG(optional) AS optional FROM group_budgets WHERE league=? AND week=?",
-    [league, week],
+    "SELECT COUNT(*) AS n,AVG(essentials) AS essentials,AVG(savings) AS savings,AVG(optional) AS optional FROM group_budgets WHERE league=? AND week=? AND owner IN (" + memberList + ")",
+    [league, week, ...(visible.length ? visible : [owner])],
   );
   return {
     week,

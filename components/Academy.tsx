@@ -107,6 +107,20 @@ export default function Academy() {
           <BookOpen /><span>Start from the basics</span><ArrowRight />
         </button>
       </section>
+      <details className="panel worldbody atlas-map">
+        <summary>Explore the 12-world map</summary>
+        <nav className="atlas-grid" aria-label="Academy world map">
+          {worlds.map((w) => <button className="map-world" key={w.id} aria-current={w.id === next.world ? "step" : undefined}
+            onClick={() => {
+              expand(w.id);
+              const target = document.getElementById("world-" + w.id);
+              target?.scrollIntoView({ block: "start" });
+              target?.querySelector("button")?.focus({ preventScroll: true });
+            }}>
+            <Island index={w.id - 1} /><span>{w.name}</span>
+          </button>)}
+        </nav>
+      </details>
       <div className="worlds">
         {worlds.map((w) => {
           const complete = w.topics.filter((_, index) =>
@@ -118,6 +132,7 @@ export default function Academy() {
             <section
               className={"panel world " + (active ? "sel" : "")}
               key={w.id}
+              id={"world-" + w.id}
             >
               <button
                 className="worldhead"
@@ -135,6 +150,7 @@ export default function Academy() {
               </button>
               {detail && (
                 <div className="worldbody">
+                  <div className="skill-tree" aria-label={w.name + " skills"}>
                   {objectives
                     .filter((o) => o.world === w.id)
                     .map((o) => {
@@ -156,6 +172,7 @@ export default function Academy() {
                         </button>
                       );
                     })}
+                  </div>
                   <MasteryCheck world={w.id} />
                 </div>
               )}

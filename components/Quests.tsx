@@ -10,8 +10,10 @@ import {
   Trophy,
 } from "lucide-react";
 import { useGame, PageHead, Chip } from "./shared";
+import dynamic from "next/dynamic";
 import DailySession from "./DailySession";
 import { objectives, worlds } from "@/lib/curriculum";
+const LearningAdventures = dynamic(() => import("./LearningAdventures"));
 export default function Quests() {
   const { s, go } = useGame(),
     next = objectives.find((o) => o.id === s.next)!,
@@ -64,6 +66,7 @@ export default function Quests() {
         }
       />
       <div data-tour-anchor="daily"><DailySession /></div>
+      <LearningAdventures />
       <div className="dashboard-grid">
         <section className="panel feature">
           <div className="quest-progress">
@@ -119,6 +122,12 @@ export default function Quests() {
             <h2>
               <Trophy size={18} /> Achievements
             </h2>
+            <div className="quest-badges" aria-label="Achievement collection">
+              {s.learningEvidence.application > 0 && <span>Applied a concept independently</span>}
+              {s.learningEvidence.retention > 0 && <span>Remembered a concept after a delay</span>}
+              {s.badges.length === 0 && s.learningEvidence.application === 0 && <p>Your first badges will appear here as you complete skill checks.</p>}
+              {s.badges.map((id) => <span key={id}>Mastered · {worlds[id - 1]?.name}</span>)}
+            </div>
             <p>
               Explorer level {Math.floor(s.xp / 200) + 1} · {s.xp % 200}/200 XP
               to the next level · {s.badges.length}/12 mastery badges ·{" "}

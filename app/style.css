@@ -2088,3 +2088,27 @@ legend {
   background: var(--soft);
 }
 .more-link { text-decoration: none; width: 100%; min-height: 44px; }
+
+/* The atlas uses local diagrams and fixed artwork boxes on compact screens. */
+.atlas-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 9.1rem),1fr)); gap: .65rem; margin-top: .8rem; }
+.map-world { display: grid; align-content: start; justify-items: center; gap: .32rem; min-height: 7.2rem; background: var(--soft); border: 1px solid var(--line); border-radius: .8rem; color: var(--text); font-weight: 700; padding: .55rem; }
+.map-world[aria-current="step"] { border-color: var(--mint); }
+.map-world .island { width: min(100%, 7.4rem); height: 4.3rem; }
+.world { scroll-margin-top: 5rem; }
+.skill-tree { border-inline-start: 2px solid var(--line); margin: .3rem 0 .8rem .55rem; padding-inline-start: .65rem; }
+.skill-tree .lessonrow { position: relative; text-align: start; }
+.skill-tree .lessonrow::before { content: ""; display: block; width: .65rem; position: absolute; inset-inline-start: -.65rem; border-block-start: 2px solid var(--line); }
+.adventure-meter { display: grid; gap: .4rem; width: 100%; }
+.adventure-meter progress { width: 100%; }
+.adventure-choices { display: grid; gap: .55rem; }
+.adventure-choices button { min-height: 44px; justify-content: flex-start; text-align: start; }
+.quest-badges { display: flex; gap: .55rem; flex-wrap: wrap; margin-top: .65rem; }
+.quest-badges > span { padding: .45rem .65rem; border-radius: .6rem; border: 1px solid var(--line); font-size: .85rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .map-world { transition: border-color .15s ease, transform .15s ease; }
+  .map-world:focus-visible, .map-world:hover { border-color: var(--mint); transform: translateY(-2px); }
+}
+.interest-lab { margin-top: 1rem; }
+.adventure-inputs { display: flex; flex-wrap: wrap; gap: .65rem 1.4rem; }
+.adventure-inputs label { display: grid; gap: .3rem; min-width: min(100%, 10rem); }
+.interest-lab td progress { display: block; width: min(100%, 5.5rem); height: .32rem; margin-top: .3rem; }

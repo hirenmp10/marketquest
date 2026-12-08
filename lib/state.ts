@@ -3,7 +3,7 @@ import { book, settle, marketRules, type Order } from "./trading";
 import { marketSnapshot, tickNow } from "./market";
 import { dayIST, streakOf } from "./curriculum";
 import { challengeObjective, recommendObjective, type Mastery } from "./learning";
-import { leagues } from "./social";
+import { leagueEligible, leagues } from "./social";
 import { isAdmin } from "./identity";
 import type { PrivateLearning } from "./privacy";
 // Only public synthetic quotes are shared. Player balances and progress are
@@ -188,6 +188,8 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
     scenarios,
     mode: mode(),
     privateLearning,
+    leagueSharing: !privateLearning && !!profile.share && await leagueEligible(tx, id),
+    devicePush: (JSON.parse(profile.preferences) as { push?: { enabled: boolean; categories: import("./push-policy").PushCategory[] } }).push,
     profile: {
       ...profile,
       ...(privateLearning ? { adult: 0, share: 0 } : {}),

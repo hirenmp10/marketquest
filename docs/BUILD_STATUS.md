@@ -226,3 +226,10 @@ release. The [verification report](quality/educational-quality/VERIFICATION.md)
 records the 21 paired browser journeys, curriculum checks and simulated
 learning progression. The linked learner evaluation is ready for independent
 educator review. These education changes remain isolated from production.
+
+## V1.3 isolated review
+
+The [V1.3 review and rollback runbook](quality/v1.3/REVIEW.md) describes the
+artwork, learning adventures, private leagues and device notifications.
+The candidate uses the existing isolated infrastructure and requires a
+physical Android notification acceptance before production promotion.

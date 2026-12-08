@@ -3,6 +3,7 @@ import { pathFor, titles, type View } from "./navigation";
 import { ChevronRight, CircleHelp, FlaskConical, Settings2, ShieldCheck, Users, FileText } from "lucide-react";
 import { PageHead, useGame } from "./shared";
 import dynamic from "next/dynamic";
+const ShareLink = dynamic(() => import("./ShareLink"));
 const Lab = dynamic(() => import("./Lab"));
 const Quests = dynamic(() => import("./Quests"));
 const Friends = dynamic(() => import("./Friends"));
@@ -68,5 +69,6 @@ function MoreIndex() {
         ))}
       </section>)}
     </div>
+    <section className="panel feature"><h2>Invite someone to learn</h2><p>Share the public app or use a separate invitation for a private league.</p><ShareLink /></section>
   </>;
 }

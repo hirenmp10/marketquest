@@ -144,7 +144,6 @@ export function Spark({
     </svg>
   );
 }
-export const art = ["explorer", "village", "district"];
 export function Island({
   index = 0,
   className = "",
@@ -156,7 +155,7 @@ export function Island({
     <span
       aria-hidden="true"
       className={"island " + className}
-      style={{ backgroundImage: "url(/art/" + art[index % 3] + ".webp)" }}
+      style={{ backgroundImage: "url(/art/worlds/" + String(index % 12 + 1).padStart(2, "0") + ".svg)" }}
     />
   );
 }

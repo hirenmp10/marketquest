@@ -354,6 +354,12 @@ try {
       .status,
     200,
   );
+  assert.equal((await request("group", signed.access_token, {
+    action: "create", value: "Unverified account league",
+  })).status, 403);
+  await sql`update auth.users set raw_app_meta_data=raw_app_meta_data ||
+    ${sql.json({ marketquest_adult_verified_at: new Date().toISOString() })}
+    where id=${signed.user.id}`;
   assert.equal(
     (
       await request("group", signed.access_token, {

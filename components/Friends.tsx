@@ -1,13 +1,20 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Shield, ArrowRight, Users, Plus } from "lucide-react";
 import { useGame, PageHead, Dialog, Chip } from "./shared";
+import ShareLink from "./ShareLink";
+import { captureInvitation, forgetInvitation, saveInvitation } from "./invitation";
 import GroupChallenge from "./GroupChallenge";
 export default function Friends() {
   const { s, cmd, notify, go } = useGame(),
     [create, setCreate] = useState(""),
     [join, setJoin] = useState(""),
+    [blocking, setBlocking] = useState<{ group: string; member: string } | null>(null),
     [leaving, setLeaving] = useState("");
+  useEffect(() => {
+    const saved = captureInvitation();
+    if (saved) queueMicrotask(() => setJoin(saved));
+  }, []);
   return (
     <>
       <PageHead
@@ -15,13 +22,13 @@ export default function Friends() {
         title="Friends league"
         sub="Practise together in private groups and celebrate learning progress."
       />
-      {!s.profile.share ? (
+      {!s.leagueSharing ? (
         <section className="panel feature">
           <Shield />
           <h2>Choose what you share</h2>
           <p>
             Private leagues are available to verified adults who opt in.
-            Members see your nickname and learning XP.
+            Members see your nickname and weekly learning points. A pending link can be used once your access is approved.
           </p>
           <button className="primary" data-tour-anchor="friends" onClick={() => go("profile")}>
             Set sharing preferences
@@ -45,6 +52,7 @@ export default function Friends() {
                   ) {
                     setCreate("");
                     setJoin("");
+                    if (action === "join") forgetInvitation();
                     notify(
                       action === "create"
                         ? "Private league created"
@@ -75,6 +83,10 @@ export default function Friends() {
                   <Plus size={15} />
                   {action === "create" ? "Create league" : "Join league"}
                 </button>
+                {action === "join" && join && <button type="button" className="secondary" onClick={async () => {
+                  if (await cmd("group", { action: "bookmark", value: join }))
+                    notify(saveInvitation(join) ? "Invitation saved on this device" : "Keep the original link. This browser blocked storage.");
+                }}>Save invitation for later</button>}
               </form>
             ))}
           </div>
@@ -84,26 +96,24 @@ export default function Friends() {
                 <Users size={18} />
                 <h2>{g.name}</h2>
               </div>
-              {g.invite && (
-                <p>
-                  Invitation <code>{g.invite}</code> · expires{" "}
-                  {g.expires.slice(0, 10)}{" "}
-                  <button
-                    className="textlink"
-                    onClick={() =>
-                      cmd("group", { action: "renew", value: g.id })
-                    }
-                  >
-                    Renew
-                  </button>
-                </p>
-              )}
+              {g.mine && <div className="lesson-adapt">
+                {g.invite && <>
+                  <ShareLink label="Share private invitation" url={new URL("/friends#invite=" + g.invite, location.origin).href} />
+                  <small>Expires {g.expires.slice(0, 10)}</small>
+                  <button className="secondary" onClick={() => cmd("group", { action: "revoke", value: g.id })}>Revoke link</button>
+                </>}
+                <button className="secondary" onClick={() => cmd("group", { action: "renew", value: g.id })}>
+                  {g.invite ? "Replace link" : "Create invitation link"}
+                </button>
+              </div>}
               <h3>Weekly learning leaderboard</h3>
               {g.members.map((m, i) => (
                 <div key={m.id} className="quickrow">
                   <b>{i + 1}</b>
                   <span className="grow">{m.name}</span>
-                  <Chip>{m.xp} XP</Chip>
+                  <Chip>{m.points} learning points</Chip>
+                  {m.badges !== null && <Chip>{m.badges} world badges</Chip>}
+                  {!m.mine && <button type="button" onClick={() => setBlocking({ group: g.id, member: m.id })}>Block</button>}
                   {g.mine && m.id !== g.creatorId && (
                     <button
                       onClick={() =>
@@ -123,6 +133,12 @@ export default function Friends() {
           ))}
         </>
       )}
+      {blocking && <Dialog title="Block this league member" close={() => setBlocking(null)}>
+        <p>Blocking separates your accounts in shared leagues and prevents either account joining a league the other belongs to.</p>
+        <button className="secondary" onClick={async () => {
+          if (await cmd("blockMember", blocking)) setBlocking(null);
+        }}>Confirm block</button>
+      </Dialog>}
       {leaving && (
         <Dialog title="Confirm league change" close={() => setLeaving("")}>
           <p>
