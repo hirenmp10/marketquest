@@ -1,3 +1,6 @@
+import { exchangeSnapshot } from "./economy";
+import { marketRules } from "./trading";
+import { companies, money, tickNow } from "./market";
 import { z } from "zod";
 import { dayIST, objectives } from "./curriculum";
 import {
@@ -357,10 +360,22 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     /\b(?:which|what|best)\b.{0,40}\b(?:stock|shares?|fund|crypto)\b.{0,23}\b(?:buy|sell|invest)\b|\bshould i \b(?:buy|sell|invest)\b|\b(?:guaranteed returns?|stock tips|today.s price|current share price)\b/i;
   if (advice.test(question))
     return {
-      text: "I can explain the concepts behind a decision or use a fictional example. For a real investment recommendation, speak to a registered adviser.",
+      text: "Compare cash flow with reported profit, debt with borrowing costs, and the price with several possible outcomes. Check concentration, fees and the loss you could bear. I cannot give a buy or sell signal. For a real investment recommendation, speak to a registered adviser.",
       topics: [],
       suggestions: [],
     };
+  const company=companies.find(c=>new RegExp("\\b"+c.symbol+"\\b","i").test(question)||question.toLowerCase().includes(c.name.toLowerCase()));
+  if (/\b(?:why|explain)\b/i.test(question) && /\b(?:mov(?:e|ed|ement)|chang(?:e|ed)|rise|rose|fall|fell|drop|dropped|jump|jumped)\b/i.test(question) && (company || /\b(?:share|stock|quote)\b/i.test(question))) {
+    if(!company) return {text:"Which fictional company? Include its symbol, for example ‘Why did PRSM move?’",topics:[],suggestions:[]};
+    const rules=await marketRules(tx);
+    const quote=exchangeSnapshot(tickNow(),rules).find(q=>q.symbol===company.symbol)!;
+    const report=quote.report;
+    if(report) return {
+      title:company.name+" · fictional market",topics:["7-3"],level:data.level??"Foundation" as const,suggestions:[],
+      text:company.symbol+" changed "+quote.change.toFixed(2)+"% over 60 simulated minutes. The latest announcement was “"+report.headline+"”. Profit after interest was "+money(report.profit-report.interest)+" versus "+money(report.expected)+" expected. The announcement may already have been reflected in the price. Sector demand, sentiment and independent shocks also affect the quote. A single move cannot prove its cause or forecast the next one.",
+      pathLinks:[{id:"7-3",title:"Income and cash flow"},{id:"9-3",title:"Drawdown and volatility"}]
+    };
+  }
   const matches = matchCoachTopics(question);
   const reviewed = intent === "explain" || intent === "compare"
     ? reviewedCoachAnswers.find(([pattern]) => pattern.test(question))
@@ -368,6 +383,10 @@ export async function coach(tx: Tx, owner: string, data: Input) {
   let topics = reviewed ? selectTopics([reviewed[1]]) : matches.map(({ topic }) => topic).slice(0, 3);
   if (/\b(?:current|live|today.?s)\b.{0,32}\b(?:share|stock|price|quote)s?\b/i.test(question))
     return { text: "I can explain how a fictional quote works. I cannot provide live market prices.", topics: [], suggestions: [] };
+  if (/\bmy (?:fictional |virtual )?portfolio\b/i.test(question) && /\b(?:costs?|fees?|concentration|risk|diversif\w*)\b/i.test(question)) {
+    topics = selectTopics(["9-1"]);
+    if (!data.portfolio) return {text:"To review concentration and costs, enable the virtual portfolio summary in Difficulty and privacy. You can also compare sector weights and execution fees yourself in Portfolio & orders.",topics:[],suggestions:[]};
+  }
   const requestedPath = !data.action && !reviewed && ["explain", "example", "simpler"].includes(intent ?? "")
     ? teachingPath(question, matches) : undefined;
   const savedPath = data.path && teachingPaths[data.path].lessons[0] === prior[0]?.id ? data.path : undefined;
@@ -561,11 +580,19 @@ export async function coach(tx: Tx, owner: string, data: Input) {
       foundation;
 
   if (data.portfolio && topic.id === "9-1") {
-    const [balance] = await tx.rows<{ holdings: number; sectors: number }>(
-      "SELECT COUNT(*) AS holdings, COUNT(DISTINCT companies.sector) AS sectors FROM holdings JOIN companies USING(symbol) WHERE owner=? AND qty>0",
-      [owner],
-    );
-    text += `\n\nYour fictional portfolio holds ${balance.holdings} companies across ${balance.sectors} sectors. Sector count alone cannot measure how concentrated the weights or risks are.`;
+    const holdings=await tx.rows<{symbol:string;qty:number}>("SELECT symbol,qty FROM holdings WHERE owner=? AND qty>0",[owner]);
+    const quotes=exchangeSnapshot(tickNow(),await marketRules(tx));
+    const sectors=new Map<string,number>();
+    for(const h of holdings){
+      const c=quotes.find(q=>q.symbol===h.symbol);
+      if(c)sectors.set(c.sector,(sectors.get(c.sector)??0)+h.qty*c.price);
+    }
+    const values=[...sectors.values()];
+    const invested=values.reduce((a,b)=>a+b,0);
+    const [cost]=await tx.rows<{fees:number}>("SELECT COALESCE(SUM(fee),0) AS fees FROM orders WHERE owner=? AND status='filled'",[owner]);
+    text+="\n\nYour fictional portfolio holds "+holdings.length+" companies across "+sectors.size+" sectors. "+
+      (invested?"The largest sector represents "+(100*Math.max(...values)/invested).toFixed(1)+"% of invested value, excluding cash. Consider how one sector shock could affect several positions. ":"No shares are held. ")+
+      "Recorded execution fees total "+money(Number(cost.fees),2)+". The spread and slippage also affect the execution price.";
   }
   const practice =
     intent === "practice" || (intent === "harder" &&

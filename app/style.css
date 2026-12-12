@@ -2146,3 +2146,6 @@ legend {
 .guide-diagram { max-inline-size: 28rem; inline-size: 100%; block-size: auto; }
 .guide-tab-links { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .6rem; }
 .guide-tab-links a { min-block-size: 44px; display: inline-flex; align-items: center; padding-inline: .55rem; }
+
+.market-demo { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+.market-demo svg { background:var(--surface); border-radius:1rem; }

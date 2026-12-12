@@ -81,7 +81,7 @@ async function verify() {
       body: JSON.stringify({
         op,
         data,
-        resultOnly: ["mentor", "coach", "daily"].includes(op),
+        resultOnly: ["mentor", "coach", "daily", "replay"].includes(op),
       }),
       signal: AbortSignal.timeout(25_000),
     });
@@ -190,6 +190,18 @@ async function verify() {
     assert.equal(initial.privateLearning, "guardian");
     assert.equal(beginner.privateLearning, null);
     assert.equal(beginner.next, "1-1");
+    if (process.env.MARKET_MODEL_KEY) {
+      assert.equal(beginner.marketVersion,4);
+      assert.ok(beginner.market.every(company=>company.report && company.bars.length===96));
+      assert.ok(!JSON.stringify(beginner).includes(process.env.MARKET_MODEL_KEY));
+      const {result: explanation}=await command("coach",guard.token,{question:"Why did PRSM move?"});
+      assert.match(explanation.text,/fictional|announcement/i);
+      const {result: first}=await command("replay",adult.token,{index:1});
+      const {result: second}=await command("replay",adult.token,{prior:first.prior,signature:first.signature,decision:"Hold",reason:"Consider liquidity risk"});
+      assert.equal(second.prior.prices.length,2);
+      assert.equal((await command("state",adult.token)).state.wallet.cash,beginner.wallet.cash);
+      console.log("Hosted fictional economy, Coach and separated replay passed.");
+    }
     await command("group", guard.token, { action: "create", value: "QA" }, 403);
 
     if (vapid) {
@@ -258,6 +270,15 @@ async function verify() {
     assert.equal(existing.orders[0].status, "filled");
     assert.equal(existing.wallet.holdings[0].qty, 2);
 
+    if(process.env.MQ_VERIFY_ECONOMY_ONLY === "1"){
+      assert.ok(process.env.MARKET_MODEL_KEY);
+      assert.equal(process.env.MQ_ISOLATED_REVIEW,"true");
+      assert.equal(existing.wallet.cash+existing.wallet.holdings[0].basis,ready.wallet.cash);
+      const {result: summary}=await command("coach", guard.token,{question:"Explain my portfolio concentration and fees",portfolio:true});
+      assert.match(summary.text,/100.0% of invested value/);
+      console.log("Hosted isolated fill, wallet reconciliation and consented concentration check passed.");
+      return;
+    }
     const secondToken = await guard.signIn();
     assert.notEqual(secondToken, guard.token);
     for (let i = 0; i < 3; i++) {

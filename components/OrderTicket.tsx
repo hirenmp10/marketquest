@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Wallet, ArrowRight, Check } from "lucide-react";
 import { useGame, Dialog, Chip } from "./shared";
-import { money, type Quote } from "@/lib/market";
+import { money, orderBook, type Quote } from "@/lib/market";
 export default function OrderTicket({ c }: { c: Quote }) {
   const { s, cmd, busy, notify, message } = useGame();
   const [side, sideSet] = useState<"buy" | "sell">("buy"),
@@ -13,6 +13,9 @@ export default function OrderTicket({ c }: { c: Quote }) {
     [ticket, setTicket] = useState<{ requestId: string; tick: number } | null>(
       null,
     );
+  const book = orderBook(c.bars[95], Number(qty), s.tradingCosts.slippage);
+  const gross = book[side] * Number(qty);
+  const cost = Math.ceil(gross*s.tradingCosts.fee/10000);
   const submit = async () => {
     if (!ticket) return;
     const r = await cmd("order", {
@@ -109,6 +112,9 @@ export default function OrderTicket({ c }: { c: Quote }) {
             per share. Synthetic execution includes simulated slippage and fees.
             A limit order may stay pending.
           </p>
+          {s.marketVersion===4 && <p>{kind==="market"
+            ? "Estimated execution "+money(book[side],2)+" per share, fee "+money(cost,2)+", net "+money(gross+(side==="buy"?cost:-cost),2)+". The quote can change before confirmation."
+            : "Unfilled limits expire after 24 hours. The limit applies to the execution price before fees."}</p>}
           {rejected && message && (
             <p className="danger" role="alert">
               {message}

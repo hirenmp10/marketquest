@@ -50,6 +50,9 @@ export default function Mentor() {
   const topics = context?.topics ?? (currentLesson ? [currentLesson.id] : []);
 
   useEffect(() => {
+    const prompt=sessionStorage.getItem("mq-market-question");
+    sessionStorage.removeItem("mq-market-question");
+    if(prompt) queueMicrotask(()=>setQuestion(prompt));
     const id = sessionStorage.getItem("mq-coach-objective");
     if (!id) return;
     sessionStorage.removeItem("mq-coach-objective");

@@ -11,6 +11,7 @@ export default function MarketChart({
     lo = Math.min(...bars.map((b) => b.low)),
     range = hi - lo || 1;
   const y = (v: number) => 12 + (143 * (hi - v)) / range;
+  const maxVolume = Math.max(1, ...bars.map(bar => bar.volume));
   const w = 560 / bars.length;
   const levels = [0, 1, 2, 3];
   return (
@@ -59,9 +60,9 @@ export default function MarketChart({
                 )}
                 <rect
                   x={x - w * 0.32}
-                  y={200 - b.volume / 100}
+                  y={200 - 36 * b.volume / maxVolume}
                   width={w * 0.64}
-                  height={b.volume / 100}
+                  height={36 * b.volume / maxVolume}
                   fill={color}
                   opacity=".35"
                 />
@@ -84,7 +85,7 @@ export default function MarketChart({
         </div>
       </div>
       <figcaption>
-        One bar per simulator minute · lower bars show trading volume
+        Fictional prices · One bar per simulator minute · lower bars show trading volume
       </figcaption>
     </figure>
   );

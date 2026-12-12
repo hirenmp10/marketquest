@@ -19,6 +19,8 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       APP_MODE: "local",
+      MARKET_MODEL_KEY: "playwright-only-key-controlled-market-fixture",
+      MARKET_MODEL_START: "28000000",
       MQ_DATA_DIR: mkdtempSync(join(tmpdir(), "mq-browser-")),
       CRON_SECRET: "local-test-scheduler",
     },

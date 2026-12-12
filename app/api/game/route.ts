@@ -1,3 +1,4 @@
+import { replay, scenarioCursor } from "@/lib/replay";
 import { learningContexts, learningTimes, lessonDifficulties, onboardingCommand, readOnboarding } from "@/lib/onboarding";
 import { independentGameResults } from "@/lib/game-operations";
 import { prepareDaily, gradeDaily } from "@/lib/daily";
@@ -17,7 +18,7 @@ import { assign, answer, lessonHint, seed } from "@/lib/lessons";
 import { lessonLevels } from "@/lib/learning";
 import { coach, coachFeedback, coachQuestion, coachSubmission, matchCoachTopics } from "@/lib/coach";
 import { orderInput, place, cancel } from "@/lib/trading";
-import { companies } from "@/lib/market";
+import { companies, marketSnapshot } from "@/lib/market";
 import { snapshot } from "@/lib/state";
 import {
   avatarXp,
@@ -69,6 +70,14 @@ async function action(tx: Tx, id: string, op: string, data: unknown, privateLear
   if (privateLearning && ["group", "groupTask", "removeMember", "blockMember"].includes(op))
     throw new DomainError("Learning leagues require verified adult eligibility.", 403);
   switch (op) {
+    case "replay": return replay(id,data);
+    case "scenarioFrame": {
+      const frame=z.object({id:z.string().max(100),minute:z.number().int().min(0).max(180),token:z.string().length(64).optional()}).parse(data);
+      const [item]=await tx.rows<{seed:number;start:number}>("SELECT seed,start FROM scenarios WHERE id=?",[frame.id]);
+      if(!item) throw new DomainError("Choose a saved scenario");
+      const token=scenarioCursor(id,frame.id,frame.minute,frame.token);
+      return {token,close:marketSnapshot(Number(item.start)+frame.minute,item.seed)[0].price};
+    }
     case "pushPreferences": return setPushPreferences(tx, id, data);
     case "pushConnect": return registerPush(tx, id, data);
     case "pushDisconnect": return removePush(tx, id, data);
@@ -463,7 +472,7 @@ export async function POST(req: NextRequest) {
     let result: unknown =
       op === "state" ||
       (op === "delete" && verified && data === "DELETE") ||
-      (op !== "mentor" && op !== "coach" && independentGameResults.has(op))
+      (!["mentor","coach","replay","scenarioFrame"].includes(op) && independentGameResults.has(op))
         ? null
         : await transaction((tx) => action(tx, id, op, data, privateLearning));
     if (op === "daily") {

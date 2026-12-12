@@ -165,3 +165,11 @@ export function marketSnapshot(
   });
 }
 export type Quote = ReturnType<typeof marketSnapshot>[number];
+
+// A public fictional order book. All monetary values are integer paise.
+export function orderBook(bar: Candle, qty: number, slippage: number) {
+  const halfSpread = Math.max(1,Math.ceil(bar.close * (.00015 + .55 / Math.max(100,bar.volume))));
+  const impact = Math.ceil(bar.close * slippage / 10000 * Math.min(5, Math.sqrt(qty * 100 / Math.max(100,bar.volume))));
+  const ask = bar.close + halfSpread, bid = Math.max(1,bar.close-halfSpread);
+  return { bid, ask, buy: ask + impact, sell: Math.max(1,bid-impact), impact };
+}

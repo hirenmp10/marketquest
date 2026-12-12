@@ -16,7 +16,7 @@ const tour: { title: string; view: View; text: string; action?: string; anchor?:
   { title: "Make it yours", view: "home", text: "Choose what to learn and how much time you want to spend. You can change your preferences later." },
   { title: "Dashboard", anchor: "progress", view: "home", text: "See your learning progress, streak, XP and virtual portfolio." },
   { title: "Academy", anchor: "worlds", view: "learn", text: "Explore 12 learning worlds. Try an optional placement check or start with a foundational lesson." },
-  { title: "Market simulator", anchor: "market-chart", view: "market", text: "Compare fictional companies and practise buying or selling using your virtual wallet." },
+  { title: "Market simulator", anchor: "market-chart", view: "market", text: "Compare fictional companies and practise with virtual rupees. Open Market Learning Lab for a guided chart or Market Replay for a separate practice balance." },
   { title: "Portfolio", anchor: "wallet", view: "portfolio", text: "Compare your holdings, gains and losses, and see the cash available for your next decision." },
   { title: "Finance lab", anchor: "calculators", view: "lab", text: "Use calculators to explore savings, compound interest and other money decisions." },
   { title: "Quests", anchor: "daily", view: "quests", text: "In Learn, switch to Daily practice & quests for revision and activities." },

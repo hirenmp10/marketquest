@@ -1,4 +1,4 @@
-const cacheName = "marketquest-public-guide-v5";
+const cacheName = "marketquest-public-guide-v6";
 const assets = [
   "/offline.html",
   "/manifest.webmanifest",

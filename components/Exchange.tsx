@@ -11,7 +11,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { useGame, PageHead, Spark, Chip } from "./shared";
-import { money } from "@/lib/market";
+import { money, orderBook } from "@/lib/market";
 import News from "./News";
 import Scenario from "./Scenario";
 import { marketEventImpact } from "@/lib/market";
@@ -195,10 +195,11 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
   }
   const bars = c.bars.slice(-range);
   const event = marketEvent(s.tick, s.eventMinutes);
-  const earnings = fictionalEarnings(c, s.tick, s.eventMinutes);
-  const previousEarnings = fictionalEarnings(c, s.tick - s.eventMinutes, s.eventMinutes);
+  const earnings = c.report ?? fictionalEarnings(c, s.tick, s.eventMinutes);
+  const previousEarnings = c.previous ?? fictionalEarnings(c, s.tick - s.eventMinutes, s.eventMinutes);
   const margin = (profit: number, revenue: number) => (100 * profit / revenue).toFixed(1);
-  const eventPressure = marketEventImpact(c, s.tick, s.marketVersion, s.eventMinutes);
+  const eventPressure = c.report?.pressure ?? marketEventImpact(c, s.tick, s.marketVersion, s.eventMinutes);
+  const book = orderBook(c.bars[95],1,s.tradingCosts.slippage);
   const held = s.wallet.holdings.find((holding) => holding.symbol === c.symbol)?.qty ?? 0;
   const lossPerShare = Math.round(c.price * 0.05);
   const exampleQuantity = held || 10;
@@ -212,7 +213,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
       <PageHead
         eyebrow="SYNTHETIC EXCHANGE"
         title="Market simulator"
-        sub="Explore fictional companies and practise orders with virtual rupees."
+        sub="Practise with fictional companies and virtual rupees. Generated prices let everyone learn without using live exchange data."
       />
       <div className="market-layout">
         <section className="panel feature">
@@ -269,6 +270,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
               {line ? "Candles" : "Line"}
             </button>
           </div>
+          {c.report && <small>Fictional bid {money(book.bid,2)} · Ask {money(book.ask,2)} · Volume {c.bars[95].volume} shares</small>}
           <Chart bars={bars} line={line} />
           <div className="chart-reading">
             <span>
@@ -285,18 +287,23 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
       <section className="panel feature">
         <div className="cardhead">
           <TrendingUp size={17} />
-          <h2>{event[0]}</h2>
+          <h2>{c.report?.headline ?? event[0]}</h2>
           <Chip tone="neutral">Fictional news</Chip>
         </div>
-        <p>{event[1]}</p>
+        {c.report ? <>
+          <p>{c.regime} conditions · Growth {c.report.growth.toFixed(1)}% · Inflation {c.report.inflation.toFixed(1)}% · Policy rate {c.report.rate.toFixed(1)}%</p>
+          <p>Profit after interest was {money(c.report.profit-c.report.interest)} against an expectation of {money(c.report.expected)}. Changes in demand, borrowing costs and expectations can pull prices in different directions.</p>
+          <button className="textlink" onClick={()=>{sessionStorage.setItem("mq-market-question","Why did "+c.symbol+" move?");go("mentor");}}>Ask Coach about {c.symbol}</button>
+        </> : <p>{event[1]}</p>}
         <p>
           {Math.abs(eventPressure) < .0005
             ? "At this point the simulated event adds little direct price pressure."
-            : "This event adds simulated " + (eventPressure > 0 ? "upward" : "downward") + " pressure of " + (100 * Math.abs(eventPressure)).toFixed(1) + "% of this company’s base price."}
+            : "This event adds simulated " + (eventPressure > 0 ? "upward" : "downward") + " pressure of " + (100 * Math.abs(eventPressure)).toFixed(1) + "% on the log-price scale."}
           {" "}Other model factors can move the quote in a different direction.
         </p>
         <details className="financials">
           <summary>{c.name} · simulated financials</summary>
+          {c.report && <p>Debt {money(c.report.debt)} · Interest {money(c.report.interest)} · Simplified cash flow after interest and reinvestment {money(c.report.cashFlow)}. Compare sales with the preceding scenario’s {money(previousEarnings.revenue)}.</p>}
           <p>
             Training scenario · Annual revenue {money(earnings.revenue)}.
             Illustrative operating costs {money(earnings.costs)}. Operating
@@ -382,7 +389,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
           </p>
         )}
       </section>
-      <Scenario />
+      <Scenario company={c} />
       <News />
     </>
   );

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DomainError, type Tx } from "./db";
-import { companies, synthetic, tickNow, type Company } from "./market";
+import { economy, modelFor } from "./economy";
+import { companies, synthetic, tickNow, orderBook, type Company } from "./market";
 import { z } from "zod";
 export const orderInput = z
   .object({
@@ -65,7 +66,12 @@ export async function marketRules(tx: Tx) {
 type Rules = z.infer<typeof ruleSchema>;
 export const fee = (gross: number, bps = 10) =>
   Math.ceil((gross * bps) / 10000);
-function execution(c: Company, t: number, side: string, rules: Rules) {
+export function execution(c: Company, t: number, side: string, rules: Rules, qty: number) {
+  const model=modelFor(rules);
+  if(model && t>model.start) {
+    const prices=orderBook(economy(model).quote(c,t),qty,rules.slippage);
+    return side==="buy" ? prices.buy : prices.sell;
+  }
   const price = synthetic(rules.seed, rules.version, rules.eventMinutes).quote(
     c,
     t,
@@ -149,15 +155,26 @@ export async function settle(
   const matches: { order: Order; price: number; tick: number }[] = [];
   for (const o of pending) {
     const c = companies.find((x) => x.symbol === o.symbol)!;
-    // A full synthetic cycle covers every possible quote.
-    const end = Math.min(t, o.tick + (rules.version >= 3 ? 10080 : 720));
+    // Legacy quotes repeat after a full cycle. New orders explicitly expire after one simulated day.
+    const model = modelFor(rules);
+    const transition = model ? Math.max(model.start + 1, o.tick) : Infinity;
+    const expiry = transition + 1439;
+    const end = Math.min(t, expiry);
+    const legacyEnd = o.tick + (rules.version >= 3 ? 10080 : 720);
     const start = o.last_tick === null ? o.tick : o.last_tick + 1;
     for (let i = start; i <= end; i++) {
-      const price = execution(c, i, o.side, rules);
+      if (i > legacyEnd && i < transition) {
+        if (transition > end) break;
+        i = transition;
+      }
+      const price = execution(c, i, o.side, rules, o.qty);
       if (o.side === "buy" ? price <= o.cap : price >= o.cap) {
         matches.push({ order: o, price, tick: i });
         break;
       }
+    }
+    if (t > expiry && !matches.some(({order})=>order.id===o.id)) {
+      await tx.run("UPDATE orders SET status='cancelled' WHERE id=? AND status='pending'",[o.id]);
     }
     if (start <= end)
       await tx.run(
@@ -187,7 +204,7 @@ export async function place(tx: Tx, owner: string, raw: Ticket, t = tickNow()) {
       throw new DomainError("Request ID already used", 409);
     return prev.id;
   }
-  if (Math.abs(t - a.tick) > 1)
+  if (a.tick > t || t - a.tick > 1)
     throw new DomainError("Quote expired. Refresh the exchange.", 409);
   if ((a.kind === "limit") !== a.cap > 0)
     throw new DomainError("Enter a valid limit price");
@@ -199,6 +216,7 @@ export async function place(tx: Tx, owner: string, raw: Ticket, t = tickNow()) {
     t,
     a.side,
     rules,
+    a.qty,
   );
   const reserve = a.kind === "limit" ? a.cap : price;
   if (

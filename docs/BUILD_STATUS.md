@@ -240,3 +240,7 @@ device together. Automatic renewal preserves preferences and requires an
 existing opt-in. Notification category rows are tested at 320 and 1280 pixels.
 Production preflight validates the VAPID key pair, protected subscription
 tables and scheduler configuration. It uses read-only SQL and sends no push.
+
+## 12 December 2026 · Isolated fictional economy review
+
+Separate from V1.3.1 at 3e86c7d. Node 24 lint, typecheck and the Next production build passed locally. All 100 Vitest tests across 19 suites and all 34 Chromium workflows passed. See [engine audit, return study, learner walkthroughs and rollback](quality/economy/README.md). The 375, 768 and 1440 px runs are scripted and do not establish learning effectiveness. No live providers, production data changes or migration. Hosted test-project reconciliation and GitHub checks are separate gates reported against the exact review commit. The official data-policy pages could not be retrieved. Real exchange data remains excluded and production promotion requires separate approval.

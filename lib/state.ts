@@ -1,6 +1,8 @@
+import { replayNames } from "./replay";
 import { type Tx, mode } from "./db";
 import { book, settle, marketRules, type Order } from "./trading";
-import { marketSnapshot, tickNow } from "./market";
+import { tickNow } from "./market";
+import { exchangeSnapshot, modelFor } from "./economy";
 import { dayIST, streakOf } from "./curriculum";
 import { challengeObjective, recommendObjective, type Mastery } from "./learning";
 import { leagueEligible, leagues } from "./social";
@@ -9,18 +11,19 @@ import type { PrivateLearning } from "./privacy";
 // Only public synthetic quotes are shared. Player balances and progress are
 // always read inside the player's current transaction.
 let latestQuotes:
-  { key: string; market: ReturnType<typeof marketSnapshot> } | undefined;
+  { key: string; market: ReturnType<typeof exchangeSnapshot> } | undefined;
 
 export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearning = null) {
   const t = tickNow();
   const day = dayIST();
   const rules = await marketRules(tx);
   await settle(tx, id, t, rules);
-  const key = [t, rules.seed, rules.version, rules.eventMinutes].join("/");
+  const model = modelFor(rules);
+  const key = [t, rules.seed, rules.version, rules.eventMinutes, model?.start, model?.key].join("/");
   if (latestQuotes?.key !== key) {
     latestQuotes = {
       key,
-      market: marketSnapshot(t, rules.seed, rules.version, rules.eventMinutes),
+      market: exchangeSnapshot(t, rules),
     };
   }
   const market = latestQuotes.market;
@@ -91,10 +94,8 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
     tx.rows<{
       id: string;
       name: string;
-      seed: number;
-      start: number;
       lesson: string;
-    }>("SELECT * FROM scenarios ORDER BY id LIMIT 50"),
+    }>("SELECT id,name,lesson FROM scenarios ORDER BY id LIMIT 50"),
     tx.rows<{ day: string }>(
       "SELECT day FROM activities WHERE owner=? AND kind='streak-recovery'",
       [id],
@@ -176,7 +177,8 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
   };
   return {
     eventMinutes: rules.version >= 3 ? rules.eventMinutes : 180,
-    marketVersion: rules.version,
+    marketVersion: model && t>model.start ? 4 : rules.version,
+    tradingCosts: {fee:rules.fee,slippage:rules.slippage},
     studyPlan,
     expenseMonth: month.total,
     expenses,
@@ -186,6 +188,7 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
     accuracy,
     activities: activities.map((activity) => activity.kind),
     scenarios,
+    replayNames,
     mode: mode(),
     privateLearning,
     leagueSharing: !privateLearning && !!profile.share && await leagueEligible(tx, id),
