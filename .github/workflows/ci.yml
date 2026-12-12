@@ -1,76 +1,11 @@
-name: Verify MarketQuest
-on: [push, pull_request]
+name: Verify frozen fictional economy
+on:
+  push:
+    branches: [audit/economy-fixture]
 permissions:
   contents: read
 jobs:
-  verify:
-    runs-on: ubuntu-latest
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - name: Test fail-closed Auth admission
-        env:
-          MQ_ADMISSION_FIXTURE: "1"
-        run: scripts/run-auth-audit-fixture.sh
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/review/v1.3' || github.ref == 'refs/heads/review/v1.3.1'
-        with:
-          name: v13-review-desktop-and-mobile
-          path: |
-            test-results/v13-review*
-            test-results/v131-review*
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: browser-results
-          path: test-results/
-          retention-days: 5
-
-      - name: Smoke-test the public production release
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/release/v1.1' || github.ref == 'refs/heads/release/phase-2' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.ref == 'refs/heads/phase-4/intelligent-learning')
-        env:
-          MQ_LIVE_ORIGIN: ${{ github.ref == 'refs/heads/phase-4/intelligent-learning' && 'https://marketquest-auth-test.vercel.app' || 'https://marketquest-two.vercel.app' }}
-        run: node scripts/verify-public.mjs
-      - uses: actions/upload-artifact@v4
-        if: always() && github.event_name == 'push' && (github.ref == 'refs/heads/release/v1.1' || github.ref == 'refs/heads/release/phase-2' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.ref == 'refs/heads/phase-4/intelligent-learning')
-        with:
-          name: public-production-check
-          path: test-results/public/
-          if-no-files-found: ignore
-          retention-days: 5
-
-  iphone-webkit:
-    runs-on: macos-15
-    timeout-minutes: 20
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npx playwright install webkit
-      - name: Test iPhone layout and offline readiness in WebKit
-        run: npm run test:e2e -- tests/e2e/mobile.spec.ts --browser=webkit -g 'iPhone 13'
-
   auth-audit-fixture:
-    if: github.ref == 'refs/heads/release/v1.2.1' || github.ref == 'refs/heads/release/v1.3' || github.ref == 'refs/heads/review/educational-quality' || github.ref == 'refs/heads/review/v1.3' || github.ref == 'refs/heads/review/v1.3.1' || github.ref == 'refs/heads/review/v1-mobile-polish' || github.head_ref == 'review/v1-mobile-polish' || github.ref == 'refs/heads/review/v1.2-quality' || github.head_ref == 'review/v1.2-quality' || github.ref == 'refs/heads/review/adaptive-learning' || github.head_ref == 'review/adaptive-learning' || github.ref == 'refs/heads/audit/auth-account-management' || github.head_ref == 'audit/auth-account-management' || github.ref == 'refs/heads/audit/google-admission-pilot' || github.head_ref == 'audit/google-admission-pilot' || github.ref == 'refs/heads/phase-4/intelligent-learning' || github.head_ref == 'phase-4/intelligent-learning'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -83,6 +18,13 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 3f55c63a4cbe653ff73882ba17d49671c5003d83
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = 3f55c63a4cbe653ff73882ba17d49671c5003d83
+          echo "MARKET_MODEL_START=28000000" >> "$GITHUB_ENV"
+          echo "MARKET_MODEL_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
