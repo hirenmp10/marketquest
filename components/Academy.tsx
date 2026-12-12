@@ -108,7 +108,7 @@ export default function Academy() {
         </button>
       </section>
       <details className="panel worldbody atlas-map">
-        <summary>Explore the 12-world map</summary>
+        <summary data-tour-anchor="atlas">Explore the 12-world map</summary>
         <nav className="atlas-grid" aria-label="Academy world map">
           {worlds.map((w) => <button className="map-world" key={w.id} aria-current={w.id === next.world ? "step" : undefined}
             onClick={() => {

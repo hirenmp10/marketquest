@@ -1945,7 +1945,14 @@ legend {
 .mentor-history {
   display: grid;
   gap: .75rem;
+  max-block-size: min(62dvh, 38rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding: .3rem;
 }
+.coach-composer textarea { min-height: 5rem; }
+.coach-path ol { margin-block: .35rem; padding-inline-start: 1.4rem; }
+.coach-path button { text-align: start; }
 .mentor-history article > p:first-child {
   margin: 0 0 .5rem;
 }
@@ -2133,3 +2140,9 @@ legend {
 .adventure-inputs { display: flex; flex-wrap: wrap; gap: .65rem 1.4rem; }
 .adventure-inputs label { display: grid; gap: .3rem; min-width: min(100%, 10rem); }
 .interest-lab td progress { display: block; width: min(100%, 5.5rem); height: .32rem; margin-top: .3rem; }
+
+.feature-tutorial-link { display: inline-flex; gap: .35rem; align-items: center; margin-block: .8rem 1rem; }
+.tutorial-options .tour-controls { margin-block: .55rem; }
+.guide-diagram { max-inline-size: 28rem; inline-size: 100%; block-size: auto; }
+.guide-tab-links { display: flex; flex-wrap: wrap; gap: .45rem; margin-block: .6rem; }
+.guide-tab-links a { min-block-size: 44px; display: inline-flex; align-items: center; padding-inline: .55rem; }

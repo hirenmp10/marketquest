@@ -33,6 +33,7 @@ beforeAll(async () => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -137,6 +138,7 @@ it("uses missed practice in the next plan and schedules learners who completed t
     return id;
   });
   const firstDay = new Date("2026-12-08T12:00:00Z");
+  vi.setSystemTime(firstDay);
   await runSchedule(firstDay, null);
   const [scheduled] = await transaction((tx) => tx.rows<{ plan: string }>(
     "SELECT plan FROM daily_sessions WHERE owner=? AND day=?", [learner, "2026-12-08"],

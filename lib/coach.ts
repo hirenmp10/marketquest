@@ -8,8 +8,9 @@ import {
 } from "./coach-topics";
 import { calculators, calculate } from "./finance";
 import { DomainError, type Tx } from "./db";
-import { lessonLevels, levelForScore, type Mastery } from "./learning";
+import { lessonLevels, levelForScore, recommendObjective, type Mastery } from "./learning";
 import { answer, assign, createLesson, lessonSchema, practiceCorrection } from "./lessons";
+import { pathExplanation, teachingPaths, type TeachingPath } from "./coach-paths";
 
 export const coachActions = [
   "explain",
@@ -38,6 +39,8 @@ export const coachQuestion = z.object({
   calculation: interestContext.optional(),
   learning: z.boolean().default(false),
   portfolio: z.boolean().default(false),
+  path: z.enum(["stocks", "investing", "business"]).optional(),
+  pathExample: z.number().int().min(0).max(2).optional(),
   previous: z.string().max(32).optional(),
   variant: z.number().int().min(0).max(10000).default(0),
 });
@@ -135,19 +138,38 @@ const isFollowUp = (text: string) =>
   /^(?:can you |could you |please |so )?(?:why\s+(?:is|does|would)\s+(?:that|it|this)\b|what about\s+(?:that|it|this)\b|how does (?:that|it|this)\b|how (?:do|would) you calculate (?:that|it|this)\b|(?:show|give) (?:me )?another (?:worked )?example\b|explain (?:that|it|this|both|them)\b|compare (?:those|these|them|both)\b|more simply\b|quiz me\b|(?:(?:show|give) me (?:an? )?|an? )?(?:harder|advanced|expert) (?:one|question|exercise)\b)/i.test(
     text,
   );
+const exampleRequest = /\b(?:another|other|different|practical|real[- ]life|one more|an?) (?:worked )?example\b|\b(?:with|show|give|share|tell)\b.{0,18}\bexamples?\b/i;
+const simplerRequest = /\b(?:simpler|simply|simplify|plain english|differently|easier words|in simple words|did not understand|didn['’]?t understand|don['’]?t understand|didn['’]?t get (?:it|that))\b/i;
+const nextRequest = /\b(?:what should i (?:learn|study|do) next|where (?:do i go|should i go) next|next (?:lesson|topic)|what next)\b/i;
+const guidedRequest = /\b(?:step[- ]by[- ]step|from (?:the )?basics)\b/i;
+
+function teachingPath(question: string, matches: ReturnType<typeof matchCoachTopics>): TeachingPath | undefined {
+  const words = normalize(question);
+  const has = (...aliases: string[]) => words.some((word) => aliases.some((alias) => near(word, alias)));
+  const learning = /\b(?:want|learn|understand|teach|explain|how|what|start|grow|scale|basics|meaning|guide|begin)\b/i.test(question);
+  if (!learning && words.length > 2) return;
+  if (/\b(?:recipe|chicken|vegetable|broth|stock photos?|stock images?|share (?:a |my |the )?(?:link|file|photo|screen))\b/i.test(question)) return;
+  if (has("business", "buisness", "businesses", "entrepreneurship") &&
+      (!matches.length || matches.every(({ topic }) => topic.id === "11-1"))) return "business";
+  if (has("stock", "stocks", "share", "shares") &&
+      (!matches.length || matches.every(({ topic }) => topic.id === "6-1"))) return "stocks";
+  if (has("investing", "investment", "investments") &&
+      (!matches.length || matches.every(({ topic }) => topic.id === "5-1"))) return "investing";
+}
+
 const chosenIntention = (question: string): Input["action"] => {
+  if (exampleRequest.test(question)) return "example";
+  if (simplerRequest.test(question)) return "simpler";
   if (/\b(?:vs\.?|versus|differ(?:ent|ence|s)?|compare|the same as)\b/i.test(question))
     return "compare";
   if (/\b(?:expert|advanced|harder)\b.*\b(?:quiz|question|exercise|problem|challenge)\b/i.test(question))
     return "harder";
-  if (/\b(?:simpler|simply|simplify|plain english)\b/i.test(question))
-    return "simpler";
   if (/\b(?:explain|how does)\b/i.test(question) && /\b(?:example|illustration)\b/i.test(question))
     return "example";
   if (/\d/.test(question) && /\bwhat (?:is|will|would) (?:the |my )?(?:interest|balance|ending|total|amount|emi|monthly payment)\b|\bwhat happens to\b.*\bpurchasing power\b/i.test(question))
     return "calculation";
   if (
-    /\b(?:calculate|calculation|how much|worked|step by step|cagr)\b/i.test(
+    /\b(?:calculate|calculation|how much|worked|cagr)\b/i.test(
       question,
     )
   )
@@ -326,7 +348,10 @@ export async function coach(tx: Tx, owner: string, data: Input) {
   const carry = data.calculation && data.calculation.objective === data.topics[0]
     ? data.calculation : undefined;
   const revised = carry && changedInterest(question, carry);
-  const intent = data.action ?? (revised ? "calculation" : chosenIntention(question));
+  const intent = data.action ?? (revised || (guidedRequest.test(question) && (/\d/.test(question) ||
+    (carry && !matchCoachTopics(question).length))) ? "calculation" : chosenIntention(question));
+  const followUp = Boolean(data.action || revised || isFollowUp(question) || exampleRequest.test(question) ||
+    simplerRequest.test(question) || guidedRequest.test(question) || nextRequest.test(question));
   const prior = selectTopics(data.topics);
   const advice =
     /\b(?:which|what|best)\b.{0,40}\b(?:stock|shares?|fund|crypto)\b.{0,23}\b(?:buy|sell|invest)\b|\bshould i \b(?:buy|sell|invest)\b|\b(?:guaranteed returns?|stock tips|today.s price|current share price)\b/i;
@@ -341,7 +366,14 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     ? reviewedCoachAnswers.find(([pattern]) => pattern.test(question))
     : undefined;
   let topics = reviewed ? selectTopics([reviewed[1]]) : matches.map(({ topic }) => topic).slice(0, 3);
-  if (!topics.length && (data.action || revised || isFollowUp(question))) topics = prior;
+  if (/\b(?:current|live|today.?s)\b.{0,32}\b(?:share|stock|price|quote)s?\b/i.test(question))
+    return { text: "I can explain how a fictional quote works. I cannot provide live market prices.", topics: [], suggestions: [] };
+  const requestedPath = !data.action && !reviewed && ["explain", "example", "simpler"].includes(intent ?? "")
+    ? teachingPath(question, matches) : undefined;
+  const savedPath = data.path && teachingPaths[data.path].lessons[0] === prior[0]?.id ? data.path : undefined;
+  const path = requestedPath ?? (!matches.length && followUp ? savedPath : undefined);
+  if (path) topics = selectTopics([teachingPaths[path].lessons[0]]);
+  if (!topics.length && followUp) topics = prior;
   if (intent === "compare" && topics.length === 1 && isFollowUp(question)) {
     topics = [
       ...topics,
@@ -349,7 +381,7 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     ].slice(0, 3);
   }
 
-  const [mastery, profile, mistakes] = data.learning
+  const [mastery, profile, mistakes, completed] = data.learning
     ? await Promise.all([
         tx.rows<Mastery>(
           "SELECT objective,score,attempts,review FROM mastery WHERE owner=?",
@@ -363,12 +395,27 @@ export async function coach(tx: Tx, owner: string, data: Input) {
           "SELECT kind FROM activities WHERE owner=? AND kind LIKE 'miss/%' AND day>=? ORDER BY day DESC,kind LIMIT 5",
           [owner, dayIST(new Date(Date.now() - 7 * 86400000))],
         ),
+        nextRequest.test(question)
+          ? tx.rows<{ objective: string }>("SELECT DISTINCT SUBSTR(event,8) AS objective FROM xp WHERE owner=? AND event LIKE 'lesson/%'", [owner])
+          : [],
       ])
-    : [[], [], []];
+    : [[], [], [], []];
   const preferences = JSON.parse(profile[0]?.preferences ?? "{}") as Record<
     string,
     string
   >;
+  if (nextRequest.test(question)) {
+    const sequence = path ? selectTopics(teachingPaths[path].lessons) : [];
+    const next = data.learning
+      ? recommendObjective(mastery, completed.map(({ objective }) => objective), preferences.goal, preferences.placement)
+      : sequence[1] ?? (prior[0] && objectives.find((topic) => topic.world === prior[0].world && topic.index === prior[0].index + 1)) ?? objectives[0];
+    return {
+      text: `Try ${next.title} next. ${next.reference}`,
+      topics: prior.map(({ id }) => id),
+      pathLinks: [{ id: next.id, title: next.title }],
+      suggestions: [],
+    };
+  }
   if (!topics.length && intent === "revision" && data.learning) {
     const due = [...mastery]
       .filter((item) => item.review <= dayIST())
@@ -419,7 +466,9 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     return {
       text: suggestions.length
         ? "That can mean several things. Choose the concept you want to explore."
-        : "That question is outside the reviewed curriculum I can answer reliably. Try a specific topic such as UPI, EMI, budgeting or compound interest.",
+        : followUp
+          ? "Which topic would you like me to explain? Try shares, compound interest, or how to start a small business."
+          : "That question is outside the reviewed curriculum I can answer reliably. Try a specific topic such as UPI, EMI, budgeting or compound interest.",
       topics: [],
       suggestions: suggestions.map(({ id, title }) => ({ id, title })),
     };
@@ -455,15 +504,26 @@ export async function coach(tx: Tx, owner: string, data: Input) {
           topic.reference + "\n\nApply it · " + material.application);
   let text = explanation;
   const example: { calculation?: InterestContext } = {};
+  let pathExample: number | undefined;
   const capture = (values: InterestContext) => { example.calculation = values; };
   if (reviewed) text = reviewed[2];
-  else if (intent === "calculation" || /\bcagr\b/i.test(question))
-    text = worked(topic, revised ? `₹${revised.principal} at ${revised.annual}% for ${revised.years} years` : question, data.variant, capture);
+  else if (intent === "calculation" || /\bcagr\b/i.test(question)) {
+    const values = revised || (carry && carry.objective === topic.id && !/\d/.test(question) ? carry : undefined);
+    text = worked(topic, values ? `₹${values.principal} at ${values.annual}% for ${values.years} years` : question, data.variant, capture);
+  } else if (path && ["explain", "example", "simpler"].includes(intent ?? "")) {
+    const examples = teachingPaths[path].examples;
+    pathExample = savedPath === path && data.pathExample !== undefined
+      ? (data.pathExample + 1) % examples.length : data.variant % examples.length;
+    text = pathExplanation(path, level, intent === "explain" && (path === "business" || guidedRequest.test(question))) +
+      "\n\nExample · " + examples[pathExample];
+  }
   else if (intent === "example" || (intent === "simpler" && /\b(?:example|illustration)\b/i.test(question))) {
     const hasWorkedNumbers = ["2-3", "2-4", "2-5", "4-1"].includes(topic.id);
-    const example = hasWorkedNumbers && (/\d/.test(question) || ((data.action || isFollowUp(question)) && data.variant))
+    const example = hasWorkedNumbers && (/\d/.test(question) || (followUp && data.variant))
       ? worked(topic, question, data.variant, capture)
-      : material.example;
+      : followUp && data.variant % 2 === 1
+        ? [material.scenario, material.choices[material.correct], material.reason].join(" ")
+        : material.example;
     text = explanation + "\n\nExample · " + example;
   } else if (intent === "simpler") {
     if (carry && carry.objective === topic.id) {
@@ -479,6 +539,8 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     text = topic.id === "2-4"
       ? "The rate does not have to rise for the interest to grow. Next year the same rate is applied to a bigger balance. The rows show the interest on each year’s opening balance."
       : "The earlier interest is added to the value you receive, while the rate keeps being applied to the original principal. That is why every annual interest amount stays the same.";
+  } else if (guidedRequest.test(question) && !path && intent === "explain") {
+    text = ["1. " + foundation, "2. " + material.example, "3. " + material.application].join("\n\n");
   } else if (intent === "compare") {
     const selected = new Set(topics.map((item) => item.id));
     if (selected.has("5-4") && selected.has("5-3"))
@@ -521,6 +583,10 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     title: topic.title,
     topics: topics.map((item) => item.id),
     suggestions: [],
+    path,
+    pathExample,
+    pathLinks: path ? selectTopics(teachingPaths[path].lessons).map(({ id, title }) => ({ id, title })) : undefined,
+    adventure: path === "business" ? "shop" : undefined,
     level,
     recommendation:
       prerequisite &&

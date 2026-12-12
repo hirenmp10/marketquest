@@ -69,6 +69,6 @@ function MoreIndex() {
         ))}
       </section>)}
     </div>
-    <section className="panel feature"><h2>Invite someone to learn</h2><p>Share the public app or use a separate invitation for a private league.</p><ShareLink /></section>
+    <section className="panel feature"><h2>Invite someone to learn</h2><p>Share the public app or use a separate invitation for a private league.</p><div data-tour-anchor="share-app"><ShareLink /></div></section>
   </>;
 }

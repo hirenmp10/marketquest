@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Compass, Flag, MoveRight } from "lucide-react";
 import {
   adventures,
@@ -37,6 +37,16 @@ export default function LearningAdventures() {
   const [decisions, setDecisions] = useState(0);
   const [done, setDone] = useState(false);
   const current = route[caseIndex];
+  useEffect(() => {
+    const id = sessionStorage.getItem("mq-open-adventure");
+    if (!id) return;
+    sessionStorage.removeItem("mq-open-adventure");
+    if (adventures.some((adventure) => adventure.id === id))
+      queueMicrotask(() => {
+        setSelected(id);
+        document.querySelector('[data-tour-anchor="adventure"]')?.scrollIntoView({ block: "center" });
+      });
+  }, []);
   function begin(options: typeof adventures, harder: boolean) {
     setRoute(options);
     setExpert(harder);
@@ -70,6 +80,7 @@ export default function LearningAdventures() {
       <label className="form">
         Choose an adventure
         <select
+          data-tour-anchor="adventure"
           value={selected}
           onChange={(event) => setSelected(event.target.value)}
         >

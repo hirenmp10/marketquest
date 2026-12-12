@@ -187,3 +187,43 @@ it("distinguishes guided completion, independent application and delayed retenti
     vi.useRealTimers();
   }
 });
+
+it("recognizes everyday learning requests, clarifies missing context and offers a relevant next skill", async () => {
+  const owner = await learner();
+  for (const [questions, path, topic] of [
+    [["I want to understand stocks.", "I want to learn about stocks.", "Explain stocks from the basics.", "How do shares work?", "Teach me about stcoks"], "stocks", "6-1"],
+    [["Teach me investing.", "I want to learn about investng"], "investing", "5-1"],
+    [["How do I start business from small scale to large scale?", "I want to start a business.", "How do I grow a small business?", "Explain buisness from basics"], "business", "11-1"],
+  ] as const) {
+    for (const question of questions) {
+      const reply = await ask(owner, { question });
+      expect(reply.topics, question).toEqual([topic]);
+      expect("path" in reply && reply.path, question).toBe(path);
+      expect("pathLinks" in reply && reply.pathLinks?.[0].id).toBe(topic);
+    }
+  }
+  const noTopic = await ask(owner, { question: "Explain with other example." });
+  expect(noTopic.text).toMatch(/Which topic/);
+  const original = await ask(owner, { question: "I want to understand stocks." });
+  const context = { topics: original.topics, path: "stocks" };
+  for (const question of ["Explain with another example.", "Explain with other example.", "Give me a practical example.", "I didn't understand.", "Can you explain differently?"]) {
+    const alternate = await ask(owner, { ...context, question, variant: 1 });
+    expect(alternate.text, question).toContain("Indore cycle maker");
+    expect(alternate.text, question).not.toBe(original.text);
+  }
+  const next = await ask(owner, { ...context, question: "What should I learn next?" });
+  expect("pathLinks" in next && next.pathLinks?.[0].id).toBe("6-2");
+  const personalNext = await ask(owner, { question: "What should I learn next?", learning: true });
+  expect("pathLinks" in personalNext && personalNext.pathLinks?.[0].id).toBe("1-1");
+  expect((await ask(owner, { ...context, question: "What is UPI?" })).topics).toEqual(["3-2"]);
+  const business = await ask(owner, { question: "How do I start business from small scale to large scale?" });
+  expect(business.text).toMatch(/break-even[\s\S]*working capital[\s\S]*hiring[\s\S]*reinvest[\s\S]*financing/);
+  expect("adventure" in business && business.adventure).toBe("shop");
+  const banking = { topics: ["3-2"], question: "Give me a practical example." };
+  const first = await ask(owner, { ...banking, variant: 1 });
+  expect((await ask(owner, { ...banking, variant: 2 })).text).not.toEqual(first.text);
+  expect((await ask(owner, { ...banking, question: "Explain step by step." })).text).toContain("3. ");
+  expect((await ask(owner, { question: "How do I make chicken stock?" })).topics).toEqual([]);
+  const deeper = await ask(owner, { question: "Teach me investing", level: "Expert" });
+  expect(deeper.text).toContain("concentration, fees");
+});

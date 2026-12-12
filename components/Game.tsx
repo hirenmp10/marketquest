@@ -45,6 +45,7 @@ const loadExchange = () => import("./Exchange");
 const loadMore = () => import("./More");
 const Help = lazy(() => import("./Help"));
 const PrivacyNotice = lazy(() => import("./PrivacyNotice"));
+const ContextualGuide = lazy(() => import("./ContextualGuide"));
 const Onboarding = lazy(() => import("./Onboarding"));
 const Academy = lazy(loadAcademy),
   Exchange = lazy(loadExchange),
@@ -395,6 +396,7 @@ export default function Game({
         className={"navitem" + (active ? " active" : "")}
         aria-current={active ? (destination === v ? "page" : "location") : undefined}
         data-tour-nav={destination}
+        data-tour-anchor={"primary-" + destination}
         onClick={(event) => navigate(event, destination)}>
         <Icon size={18} aria-hidden="true" /><span>{name}</span>{active && <i />}
       </a>
@@ -542,6 +544,7 @@ export default function Game({
                   </div>
                 }
               >
+                <ContextualGuide view={v} hasWelcomeTour={progress?.status === "active"}>
                 {v === "home" ? (
                   <Home />
                 ) : v === "learn" ? (
@@ -551,6 +554,7 @@ export default function Game({
                 ) : (
                   <More key={v} view={v} toggleTheme={toggle} theme={theme} />
                 )}
+                </ContextualGuide>
               </Suspense>
               {progress?.status === "active" && (
                 <Suspense><Onboarding view={v} /></Suspense>

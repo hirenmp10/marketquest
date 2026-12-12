@@ -349,6 +349,25 @@ async function verify() {
       });
       assert.match(compound.text, /Interest earned: .*₹2,100\.00/);
       assert.match(compound.text, /Ending balance .*₹12,100\.00/);
+      const { result: clarification } = await command("coach", adult.token, { question: "Explain with other example." });
+      assert.match(clarification.text, /Which topic/);
+      const { result: stock } = await command("coach", adult.token, { question: "I want to understand stocks." });
+      assert.equal(stock.path, "stocks");
+      assert.equal(stock.pathLinks[0].id, "6-1");
+      const { result: alternate } = await command("coach", adult.token, {
+        question: "Explain with other example.", topics: stock.topics, path: stock.path, variant: 1,
+      });
+      assert.match(alternate.text, /Indore cycle maker/);
+      const { result: business } = await command("coach", secondToken, {
+        question: "How do I start business from small scale to large scale?",
+      });
+      assert.equal(business.path, "business");
+      assert.equal(business.adventure, "shop");
+      assert.match(business.text, /break-even[\s\S]*working capital[\s\S]*hiring/);
+      const { result: revisedTerm } = await command("coach", secondToken, {
+        question: "What about five years?", topics: compound.topics, calculation: compound.calculation,
+      });
+      assert.match(revisedTerm.text, /₹16,105\.10/);
       console.log("Hosted Finance Coach verified Expert and Foundation explanations, the exact review origin, and uncertain-topic handling.");
     }
     const { result: advancedPlan } = await command("daily", secondToken);

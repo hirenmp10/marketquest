@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="126" viewBox="0 0 440 126">
+  <rect width="440" height="126" rx="12" fill="#142723"/>
+  <path d="M221 32v62" stroke="#50726a" stroke-width="2"/>
+  <g font-family="system-ui,sans-serif" font-size="14" fill="#d7ede6">
+    <text x="20" y="34">Starting cash</text><text x="108" y="34">₹1,00,000</text>
+    <text x="20" y="64">3 fictional shares at ₹100</text>
+    <text x="20" y="95">Order ₹300 + fee ₹2</text>
+    <text x="245" y="37">Available cash</text><text x="245" y="94">Shares appear in holdings</text>
+    <text x="245" y="67" font-weight="700" font-size="22" fill="#7de5bd">₹99,698</text>
+  </g>
+</svg>

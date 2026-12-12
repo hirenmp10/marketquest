@@ -87,7 +87,7 @@ export default function PushSettings() {
         depends on your phone, browser and the daily scheduler. On iPhone, open
         MarketQuest from its Home Screen icon.
       </p>
-      <fieldset className="notification-categories">
+      <fieldset className="notification-categories" data-tour-anchor="notification-categories">
         <legend>Device notification categories</legend>
         {Object.entries(pushCategories).map(([key, category]) => {
           const id = key as PushCategory;
@@ -115,7 +115,7 @@ export default function PushSettings() {
         18:30–19:29 IST. A time outside that check window may receive no
         reminder.
       </p>
-      <div className="lesson-adapt">
+      <div className="lesson-adapt" data-tour-anchor="notification-actions">
         <button
           className="secondary"
           disabled={disabled || categories.length === 0}

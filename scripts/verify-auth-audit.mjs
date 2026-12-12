@@ -249,7 +249,7 @@ try {
   await resumed.getByRole("button", { name: "Back", exact: true }).click();
   assert.equal(await resumed.getByLabel("Daily learning time").inputValue(), "10");
   assert.equal(await resumed.getByLabel("Investing").isChecked(), true);
-  await resumed.getByRole("button", { name: "Skip tour" }).click();
+  await resumed.getByRole("button", { name: "Explore on my own" }).click();
   await resumed.waitFor({ state: "hidden" });
   await a.reload();
   await dashboard(a).waitFor();
@@ -257,6 +257,7 @@ try {
   await a.goto(app + "/help");
   await a.getByRole("button", { name: "Restart tutorial" }).click();
   await tour.getByRole("button", { name: "Begin My Adventure" }).click();
+  await tour.getByLabel("Learning goal").selectOption("Learn business basics");
   await tour.getByRole("button", { name: "Next", exact: true }).click();
   const captures = [
     "04-desktop-dashboard", "05-academy", "06-market", "07-portfolio", "08-finance-lab",
@@ -275,6 +276,8 @@ try {
       await capture(a, "04b-compact-desktop-sidebar");
       await a.setViewportSize(viewport);
     }
+    if (name === "14-first-lesson-spotlight")
+      await tour.getByText("Customer problems and research", { exact: true }).waitFor();
     await capture(a, name);
     await tour.getByRole("button", { name: index === captures.length - 1 ? "Finish" : "Next", exact: true }).click();
   }
