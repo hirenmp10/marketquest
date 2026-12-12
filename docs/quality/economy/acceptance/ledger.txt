@@ -1,0 +1,26 @@
+a transition results [
+  [ 'sell', 'filled', 27 ],
+  [ 'buy', 'filled', 41 ],
+  [ 'buy', 'cancelled', null ],
+  [ 'sell', 'cancelled', null ]
+] cash 9211850
+b transition results [
+  [ 'buy', 'cancelled', null ],
+  [ 'sell', 'filled', 27 ],
+  [ 'buy', 'filled', 41 ],
+  [ 'sell', 'cancelled', null ]
+] cash 9162363
+c transition results [
+  [ 'buy', 'cancelled', null ],
+  [ 'buy', 'filled', 41 ],
+  [ 'sell', 'cancelled', null ],
+  [ 'sell', 'filled', 27 ]
+] cash 9112875
+rollback mark change paise a 6650
+rollback mark change paise b 5655
+rollback mark change paise c 4660
+rollback & restoration pass
+1 simultaneous worst unfilled 139.1
+10 simultaneous worst unfilled 2099.9
+50 simultaneous worst unfilled 8605.1
+100 simultaneous worst unfilled 13054.0

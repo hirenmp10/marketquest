@@ -1,0 +1,22 @@
+a transition results [
+  [ 'buy', 'cancelled', null ],
+  [ 'buy', 'filled', 41 ],
+  [ 'sell', 'cancelled', null ],
+  [ 'sell', 'filled', 27 ]
+] cash 9230582
+b transition results [
+  [ 'sell', 'cancelled', null ],
+  [ 'buy', 'cancelled', null ],
+  [ 'buy', 'filled', 41 ],
+  [ 'sell', 'filled', 27 ]
+] cash 9182207
+c transition results [
+  [ 'buy', 'filled', 41 ],
+  [ 'sell', 'cancelled', null ],
+  [ 'sell', 'filled', 27 ],
+  [ 'buy', 'cancelled', null ]
+] cash 9133831
+rollback mark change paise a 20076
+rollback mark change paise b 19944
+rollback mark change paise c 19812
+rollback & restoration pass

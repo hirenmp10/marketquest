@@ -1,0 +1,18 @@
+8 matching clients across 2 processes, no secret in JSON
+search and read 25 entries
+market [
+  'Market simulator',
+  'Market simulator',
+  'Practise with fictional companies and virtual rupees. Generated prices let everyone learn without using live exchange data.',
+  'Fictional bid ₹336.30 · Ask ₹336.90 · Volume 769 shares',
+  'Fictional prices · One bar per simulator minute · lower bars show trading volume',
+  'Simulated quote · 4:58 pm IST',
+  'Fictional news',
+  'This event adds simulated upward pressure of 2.9% on the log-price scale. Other model factors can move the quote in a different direction.',
+  'Prism Circuitry · simulated financials',
+  'Tutorial · Read the virtual wallet and portfolio'
+]
+portfolio [
+  'Virtual portfolio',
+  '96 simulator minutes · Maximum drawdown 0.00%'
+]
