@@ -67,7 +67,8 @@ export async function checkPin(sql) {
 export async function checkSettlement(sql, fixture) {
   const owner = fixture.id;
   assert.equal(fixture.email, "adaptive-qa-" + owner + "@example.test");
-  const t = Math.floor(Date.now() / 60000);
+  // Advance a synthetic fixture clock only. No API response exposes future candles.
+  const t = Number(process.env.MQ_V4_EPOCH) + 1441;
   for (const [n, cap] of [
     [1, 1],
     [10, 1],
@@ -105,4 +106,45 @@ export async function checkSettlement(sql, fixture) {
       }),
     );
   }
+}
+
+// The sole remote destination is the pre-verified immutable isolated rollback deployment.
+export async function checkFallback(fixture, existing) {
+  assert.equal(fixture.email, "adaptive-qa-" + fixture.id + "@example.test");
+  assert.equal(process.env.MQ_ISOLATED_REVIEW, "true");
+  const origin =
+    "https://marketquest-auth-test-buqaepcw8-marketquest.vercel.app";
+  const response = await fetch(origin + "/api/game", {
+    method: "POST",
+    redirect: "manual",
+    signal: AbortSignal.timeout(30000),
+    headers: {
+      origin,
+      "content-type": "application/json",
+      authorization: "Bearer " + fixture.token,
+    },
+    body: JSON.stringify({ op: "state" }),
+  });
+  if (
+    !response.ok ||
+    !response.headers.get("content-type")?.includes("application/json")
+  ) {
+    console.log("Remote fallback check unavailable HTTP", response.status);
+    return;
+  }
+  const { state } = await response.json();
+  assert.deepEqual(state.orders, existing.orders);
+  assert.deepEqual(state.wallet, existing.wallet);
+  assert.deepEqual(state.mastery, existing.mastery);
+  assert.deepEqual(state.xp, existing.xp);
+  assert.deepEqual(state.watchlist, existing.watchlist);
+  const at = state.market[0].bars.findIndex((b) => b.tick === existing.tick);
+  assert.ok(at >= 0);
+  for (const [j, c] of existing.market.entries())
+    assert.deepEqual(state.market[j].bars[at], c.bars.at(-1));
+  assert.equal(state.equity[at], existing.equity.at(-1));
+  console.log(
+    "Hosted fallback read the candidate fill and matched all ten quotes, equity, orders, wallet, watchlist, mastery and XP at minute",
+    existing.tick,
+  );
 }

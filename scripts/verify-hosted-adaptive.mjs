@@ -277,7 +277,14 @@ async function verify() {
       assert.equal(existing.wallet.cash+existing.wallet.holdings[0].basis,ready.wallet.cash);
       const {result: summary}=await command("coach", guard.token,{question:"Explain my portfolio concentration and fees",portfolio:true});
       assert.match(summary.text,/100.0% of invested value/);
-      if(process.env.MQ_BENCHMARK==="1")await (await import("./verify-economy.mjs")).checkSettlement(sql,adult);
+      if(process.env.MQ_BENCHMARK==="1"){
+        const {checkFallback,checkSettlement}=await import("./verify-economy.mjs");
+        await checkFallback(guard,existing);
+        const {state:restored}=await command("state",guard.token);
+        assert.deepEqual(restored.orders,existing.orders);
+        assert.deepEqual(restored.wallet,existing.wallet);
+        await checkSettlement(sql,adult);
+      }
       console.log("Hosted isolated fill, wallet reconciliation and consented concentration check passed.");
       return;
     }

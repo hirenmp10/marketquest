@@ -262,3 +262,63 @@ it("uses the same book for immediate and conditional fills and releases expired 
     vi.unstubAllEnvs();
   }
 });
+
+it("holds reservations across bounded passes, fills in time order and fails closed on configuration drift", async () => {
+  vi.stubEnv("APP_MODE", "local");
+  vi.stubEnv("MQ_DATA_DIR", mkdtempSync(join(tmpdir(), "mq-resume-")));
+  vi.stubEnv("MQ_V4_EPOCH", String(model.start));
+  vi.stubEnv("MQ_V4_SECRET", model.key);
+  try {
+    const owner = await transaction(async (tx) => {
+      await seed(tx);
+      const id = (await identify(tx, null, undefined, true)).id;
+      await marketRules(tx);
+      // Conditional orders submitted before their first crossing, including a tied minute across pages.
+      for (let i = 0; i < 131; i++) {
+        await tx.run(
+          "INSERT INTO orders(id,owner,request_id,symbol,side,kind,qty,cap,status,tick) VALUES(?,?,?,'PRSM','buy','limit',1,50000,'pending',?)",
+          [String(i).padStart(4, "0"), id, randomUUID(), 12100 + (i % 2)],
+        );
+      }
+      return id;
+    });
+    const run = () => transaction((tx) => settle(tx, owner, 12102));
+    expect(await run()).toBe(false);
+    const reserved = await transaction((tx) => book(tx, owner));
+    expect(reserved.holdings[0].qty).toBe(8);
+    expect(reserved.reserved).toBe(123 * 50050);
+    for (const [key, value] of [
+      ["MQ_V4_SECRET", ""],
+      ["MQ_V4_SECRET", "x".repeat(64)],
+      ["MQ_V4_EPOCH", "10001"],
+      ["MQ_V4_EPOCH", ""],
+    ]) {
+      const prev = process.env[key];
+      vi.stubEnv(key, value);
+      await expect(run()).rejects.toThrow(/Trading paused/);
+      vi.stubEnv(key, prev);
+    }
+    expect(await transaction((tx) => book(tx, owner))).toEqual(reserved);
+    let passes = 0;
+    while (!(await run())) {
+      expect(++passes).toBeLessThan(40);
+      const h = await transaction((tx) =>
+        tx.rows<{ tick: number; status: string }>(
+          "SELECT tick,status FROM orders WHERE owner=? ORDER BY tick,id",
+          [owner],
+        ),
+      );
+      const first = h.findIndex((o) => o.status === "pending");
+      if (first >= 0)
+        expect(h.slice(first).every((o) => o.status === "pending")).toBe(true);
+    }
+    const done = await transaction((tx) => book(tx, owner));
+    expect(done.holdings[0].qty).toBe(131);
+    expect(done.reserved).toBe(0);
+    expect(done.cash + done.holdings[0].basis).toBe(10000000);
+    await Promise.all([run(), run()]);
+    expect(await transaction((tx) => book(tx, owner))).toEqual(done);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

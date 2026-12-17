@@ -74,3 +74,37 @@ for (const [level, width, index] of [
     },
   );
 }
+
+for (const width of [375, 1440])
+  test("Persistent fictional prices at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto("/market");
+    const label = page.locator(".market-bar .fictional-label");
+    await expect(label).toBeVisible();
+    const capture = async (name: string) => {
+      await page.waitForTimeout(300);
+      await page.screenshot({
+        path: info.outputPath(width + "-" + name + ".png"),
+      });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    };
+    await page.getByRole("button", { name: "Review buy order" }).click();
+    await expect(page.getByRole("dialog")).toContainText("Fictional company");
+    await capture("confirmation");
+    await page.getByRole("button", { name: "Confirm order" }).click();
+    await expect(page.getByText(/Virtual order recorded/)).toBeVisible();
+    const visit = async (title: string, name: string) => {
+      await page
+        .getByRole("heading", { name: title, exact: true })
+        .evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await expect(label).toBeInViewport();
+      await capture(name);
+    };
+    await visit("Company directory", "directory");
+    await page.goto("/portfolio");
+    await visit("Portfolio equity", "valuation");
+    await visit("Holdings & exposure", "holdings");
+    await visit("Order history", "orders");
+  });
