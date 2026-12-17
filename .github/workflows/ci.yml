@@ -13,9 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3e86c7d1b7c9f54d4bfb7612157aa9789fe3be82
+          ref: dec58c700c271a8f2f22145c2800dbc7d0bb49cd
           persist-credentials: false
-      - run: test "$(git rev-parse HEAD)" = 3e86c7d1b7c9f54d4bfb7612157aa9789fe3be82
+      - run: test "$(git rev-parse HEAD)" = dec58c700c271a8f2f22145c2800dbc7d0bb49cd
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -34,13 +34,20 @@ jobs:
             const r=await p.request.get('/'+f);
             assert.ok((await r.body()).equals(readFileSync('public/'+f)),f);
           }
+          await p.goto('/offline.html');
+          await p.evaluate(async()=>{
+            await caches.open('marketquest-public-guide-v5');
+            localStorage.setItem('mq-preservation-check','ok');
+          });
           await p.goto('/help',{waitUntil:'networkidle'});
           const input=p.getByRole('searchbox');
-          for(const term of ['Ask Finance Coach and follow up']){
+          for(const term of ['Ask Finance Coach and follow up','Market Learning Lab and simulated prices']){
             await input.fill(term);
             await p.locator('details[open] summary').getByText(term,{exact:true}).or(p.locator('details[open] summary').filter({hasText:term})).first().waitFor({timeout:8000});
           }
           await p.waitForFunction(()=>!!navigator.serviceWorker.controller,null,{timeout:10000});
+          assert.ok(await p.evaluate(async()=>
+            !await caches.has('marketquest-public-guide-v5')&&await caches.has('marketquest-public-guide-v6')&&localStorage.getItem('mq-preservation-check')==='ok'));
           await p.context().setOffline(true);
           await p.goto('/market');
           await p.getByRole('heading',{name:'Offline field guide'}).first().waitFor();
