@@ -229,6 +229,9 @@ try {
   const guideDevice = await openDevice(devices["iPhone 13"]);
   await login(guideDevice, email, password);
   await guideDevice.goto(app + "/help");
+  // The public guide can render while the authenticated workspace is being restored.
+  await guideDevice.getByRole("button", { name: "Resume tutorial" }).waitFor();
+  await guideDevice.locator(".public-guide").waitFor({ state: "detached" });
   await guideDevice.getByRole("heading", { name: "Help & User Guide" }).waitFor();
   assert.equal(await guideDevice.locator(".tour-card").count(), 0);
   await guideDevice.getByRole("searchbox", { name: "Search the guide" }).fill("iPhone");
