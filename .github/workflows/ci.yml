@@ -49,3 +49,33 @@ jobs:
       - name: Public mobile and desktop smoke
         if: always()
         run: MQ_LIVE_ORIGIN=https://marketquest-two.vercel.app node scripts/verify-public.mjs
+      - name: Exercise deployed browser UI with a disposable local ledger
+        run: |
+          npm run build
+          sed -i 's@baseURL: "http://127.0.0.1:3191"@serviceWorkers: "block", baseURL: "https://marketquest-two.vercel.app"@' playwright.config.ts
+          cat > tests/e2e/browser-only.ts <<'CHECK'
+          import { test as base, expect } from '@playwright/test';
+          export {expect};
+          export const test=base.extend({page:async({page},use)=>{
+            await page.context().route('**/*',async route=>{
+              const r=route.request(),u=new URL(r.url());
+              if(u.pathname==='/api/game'){
+                const res=await page.request.post('http://127.0.0.1:3191/api/game',{data:r.postDataJSON()});
+                return route.fulfill({status:res.status(),json:await res.json()});
+              }
+              if(u.pathname==='/auth/v1/user')return route.fulfill({json:{id:'fixture',aud:'authenticated'}});
+              if(u.origin!=='https://marketquest-two.vercel.app'||r.method()!=='GET'||u.pathname.startsWith('/api/')||r.headers().authorization)return route.abort();
+              return route.continue();
+            });
+            await page.addInitScript(()=>{
+              const exp=Math.floor(Date.now()/1000)+3600;
+              const token='eyJhbGciOiJIUzI1NiJ9.'+btoa(JSON.stringify({exp})).replace(/=+$/,'')+'.fixture';
+              localStorage.setItem('sb-vzdjnezimyxueawurdbc-auth-token',JSON.stringify({access_token:token,refresh_token:'fixture',expires_at:exp,expires_in:3600,token_type:'bearer',user:{id:'fixture',aud:'authenticated'}}));
+            });
+            await use(page);
+          }});
+          CHECK
+          specs="tests/e2e/v131-review.spec.ts"
+          if test -f tests/e2e/economy.spec.ts; then specs="$specs tests/e2e/economy.spec.ts"; fi
+          sed -i 's|from "@playwright/test"|from "./browser-only"|;s|page.request.post("/api/game"|page.request.post("http://127.0.0.1:3191/api/game"|' $specs
+          npx playwright test $specs --max-failures=1 --reporter=list
