@@ -1,4 +1,6 @@
 // Loaded only from the isolated adaptive audit after checking the database and project.
+import { spawn } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -79,7 +81,7 @@ export async function checkSettlement(sql, fixture) {
     const tick = t - 1440;
     const symbols = companies.map((c) => c.symbol);
     await sql`insert into orders(id,owner,request_id,symbol,side,kind,qty,cap,status,tick)
-      select gen_random_uuid()::text,${owner},gen_random_uuid()::text,(${sql.array(symbols)}::text[])[1+(i%10)],'buy','limit',1,${cap},'pending',${tick} from generate_series(1,${n}) i`;
+      select gen_random_uuid()::text,${owner},gen_random_uuid()::text,(string_to_array(${symbols.join(",")}::text,','))[1+(i%10)],'buy','limit',1,${cap},'pending',${tick} from generate_series(1,${n}) i`;
     const times = [];
     const start = performance.now();
     let complete = false;
@@ -108,31 +110,53 @@ export async function checkSettlement(sql, fixture) {
   }
 }
 
-// The sole remote destination is the pre-verified immutable isolated rollback deployment.
+// Candidate and fallback have identical app, lib and components trees. Exercise the
+// second instance against the same hosted ledger without bypassing Vercel protection.
 export async function checkFallback(fixture, existing) {
   assert.equal(fixture.email, "adaptive-qa-" + fixture.id + "@example.test");
   assert.equal(process.env.MQ_ISOLATED_REVIEW, "true");
-  const origin =
-    "https://marketquest-auth-test-buqaepcw8-marketquest.vercel.app";
-  const response = await fetch(origin + "/api/game", {
-    method: "POST",
-    redirect: "manual",
-    signal: AbortSignal.timeout(30000),
-    headers: {
-      origin,
-      "content-type": "application/json",
-      authorization: "Bearer " + fixture.token,
-    },
-    body: JSON.stringify({ op: "state" }),
-  });
-  if (
-    !response.ok ||
-    !response.headers.get("content-type")?.includes("application/json")
-  ) {
-    console.log("Remote fallback check unavailable HTTP", response.status);
-    return;
+  const endpoint = "http://127.0.0.1:3149";
+  const alternate = spawn(
+    process.execPath,
+    [
+      "node_modules/next/dist/bin/next",
+      "start",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      "3149",
+    ],
+    { stdio: "ignore" },
+  );
+  let state;
+  try {
+    for (let i = 0; i < 40; i++) {
+      if (
+        (
+          await fetch(endpoint, { signal: AbortSignal.timeout(1500) }).catch(
+            () => null,
+          )
+        )?.ok
+      )
+        break;
+      await delay(300);
+    }
+    const response = await fetch(endpoint + "/api/game", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+      headers: {
+        origin: "https://marketquest-auth-test.vercel.app",
+        "content-type": "application/json",
+        authorization: "Bearer " + fixture.token,
+      },
+      body: JSON.stringify({ op: "state" }),
+    });
+    assert.equal(response.status, 200);
+    state = (await response.json()).state;
+  } finally {
+    alternate.kill();
   }
-  const { state } = await response.json();
   assert.deepEqual(state.orders, existing.orders);
   assert.deepEqual(state.wallet, existing.wallet);
   assert.deepEqual(state.mastery, existing.mastery);
@@ -144,7 +168,7 @@ export async function checkFallback(fixture, existing) {
     assert.deepEqual(state.market[j].bars[at], c.bars.at(-1));
   assert.equal(state.equity[at], existing.equity.at(-1));
   console.log(
-    "Hosted fallback read the candidate fill and matched all ten quotes, equity, orders, wallet, watchlist, mastery and XP at minute",
+    "Second isolated process read the candidate fill and matched all ten quotes, equity, orders, wallet, watchlist, mastery and XP at minute",
     existing.tick,
   );
 }
