@@ -198,8 +198,8 @@ it("keeps replay decisions separate, bound to one learner and free of future quo
 it("uses the same book for immediate and conditional fills and releases expired reserves", async () => {
   vi.stubEnv("APP_MODE", "local");
   vi.stubEnv("MQ_DATA_DIR", mkdtempSync(join(tmpdir(), "economy-")));
-  vi.stubEnv("MARKET_MODEL_KEY", model.key);
-  vi.stubEnv("MARKET_MODEL_START", String(model.start));
+  vi.stubEnv("MQ_V4_SECRET", model.key);
+  vi.stubEnv("MQ_V4_EPOCH", String(model.start));
   try {
     const owner = await transaction(async (tx) => {
       await seed(tx);

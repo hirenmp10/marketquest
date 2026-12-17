@@ -1,3 +1,4 @@
+import { DomainError } from "./db";
 import { createHmac } from "node:crypto";
 import { companies, synthetic, type Company, type Candle } from "./market";
 
@@ -10,15 +11,45 @@ export type Model = {
 };
 export function modelFor(
   rules: Pick<Model, "seed" | "version" | "eventMinutes">,
-): Model | undefined {
-  const key = process.env.MARKET_MODEL_KEY;
-  if (!key) return;
-  const start = Number(process.env.MARKET_MODEL_START);
-  if (key.length < 32 || !Number.isSafeInteger(start) || start < 1)
-    throw Error("Invalid simulation configuration");
+): Model {
+  const key = process.env.MQ_V4_SECRET;
+  const start = Number(process.env.MQ_V4_EPOCH);
+  if (
+    !key ||
+    key.length < 32 ||
+    key.trim() !== key ||
+    !Number.isSafeInteger(start) ||
+    start < 1 ||
+    start > Math.floor(Date.now() / 60000)
+  )
+    throw new DomainError(
+      "Market configuration unavailable. Trading paused.",
+      503,
+    );
   return { ...rules, key, start };
 }
 
+export function marketPin(
+  rules: Pick<Model, "version" | "seed" | "eventMinutes"> & {
+    fee: number;
+    slippage: number;
+  },
+) {
+  const { key, start } = modelFor(rules);
+  return createHmac("sha256", key)
+    .update(
+      JSON.stringify([
+        "mq-v4",
+        start,
+        rules.version,
+        rules.seed,
+        rules.eventMinutes,
+        rules.fee,
+        rules.slippage,
+      ]),
+    )
+    .digest("hex");
+}
 const bounded = (x: number, lo: number, hi: number) =>
   Math.min(hi, Math.max(lo, x));
 const announcements = [
@@ -200,9 +231,21 @@ export function createEconomy(model: Model) {
     const log = logValue(c, t) + anchor * Math.exp(-(t - model.start) / 4096);
     return Math.max(100, Math.round(c.base * Math.exp(bounded(log, -2, 2))));
   }
+  // Only public observations. Limit the working set across independent requests.
+  const candles = new Map<string, Candle>();
   function quote(c: Company, t: number): Candle {
+    const id = c.symbol + "/" + t;
+    const known = candles.get(id);
+    if (known) return known;
+    const bar = Object.freeze(makeCandle(c, t));
+    if (candles.size >= 18000) candles.clear();
+    candles.set(id, bar);
+    return bar;
+  }
+  function makeCandle(c: Company, t: number): Candle {
     if (t <= model.start) return legacy.quote(c, t);
-    const prior = close(c, t - 1),
+    const prior =
+        candles.get(c.symbol + "/" + (t - 1))?.close ?? close(c, t - 1),
       last = close(c, t);
     const stream = "book/" + c.symbol;
     const open =

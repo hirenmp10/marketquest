@@ -125,6 +125,7 @@ export AI_GEMINI_FREE_TIER_ENABLED=false
 export EMAIL_ENABLED=false
 export CRON_SECRET=isolated-fixture-only
 export MQ_AUTH_AUDIT=loopback
+export MQ_V4_SECRET="$(openssl rand -hex 32)" MQ_V4_EPOCH=28000000
 export SUPABASE_SERVICE_ROLE_KEY="$(node - "$fixture_signing_key" <<'JS'
 const { createHmac } = require("node:crypto");
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");

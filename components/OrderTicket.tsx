@@ -109,7 +109,7 @@ export default function OrderTicket({ c }: { c: Quote }) {
             {kind === "limit"
               ? "Limit price " + money(Math.round(Number(limit) * 100), 2)
               : "Current quote " + money(c.price, 2)}{" "}
-            per share. Synthetic execution includes simulated slippage and fees.
+            per share. Fictional company · Virtual ₹ only. Synthetic execution includes simulated slippage and fees.
             A limit order may stay pending.
           </p>
           {s.marketVersion===4 && <p>{kind==="market"

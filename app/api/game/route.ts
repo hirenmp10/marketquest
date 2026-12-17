@@ -17,7 +17,7 @@ import { hostedAccount, identify, ProductionAdmissionRequired, rate } from "@/li
 import { assign, answer, lessonHint, seed } from "@/lib/lessons";
 import { lessonLevels } from "@/lib/learning";
 import { coach, coachFeedback, coachQuestion, coachSubmission, matchCoachTopics } from "@/lib/coach";
-import { orderInput, place, cancel } from "@/lib/trading";
+import { orderInput, place, cancel, settle } from "@/lib/trading";
 import { companies, marketSnapshot } from "@/lib/market";
 import { snapshot } from "@/lib/state";
 import {
@@ -468,6 +468,10 @@ export async function POST(req: NextRequest) {
         key,
       ).auth.admin.deleteUser(verified);
       if (error) throw new DomainError("Deletion could not be completed", 503);
+    }
+    if(op==="order" || op==="cancel"){
+      // Commit the bounded catch-up even if the subsequent order is stale or rejected.
+      if(!await transaction(tx=>settle(tx,id))) throw new DomainError("Reconciling virtual orders. Refresh before submitting again.",409);
     }
     let result: unknown =
       op === "state" ||

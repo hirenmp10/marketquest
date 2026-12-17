@@ -75,12 +75,7 @@ export async function buildReminders(tx: Tx, date: Date) {
     p.id,
     learningPrivacy(p.auth_metadata ?? {}, hosted ? process.env.NEXT_PUBLIC_SUPABASE_URL : undefined, date.getTime()),
   ]));
-  for (const { owner } of await tx.rows<{ owner: string }>(
-    "SELECT DISTINCT owner FROM orders WHERE status='pending'",
-  )) {
-    if (hosted && (!privacyByOwner.has(owner) || privacyByOwner.get(owner) === "suspended")) continue;
-    await settle(tx, owner, Math.floor(date.getTime() / 60000));
-  }
+  const pendingOwners=(await tx.rows<{owner:string}>("SELECT DISTINCT owner FROM orders WHERE status='pending' ORDER BY owner")).map(row=>row.owner).filter(owner=>!hosted || (privacyByOwner.has(owner) && privacyByOwner.get(owner)!=="suspended"));
   let created = 0,
     prepared = 0;
   const candidates: { owner: string; day: string; attempted: string }[] = [];
@@ -168,15 +163,18 @@ export async function buildReminders(tx: Tx, date: Date) {
     created,
     prepared,
     deliveries,
+    pendingOwners,
     candidate: candidates.sort((a, b) =>
       a.attempted.localeCompare(b.attempted),
     )[0],
   };
 }
 export async function runSchedule(date: Date, provider = emailProvider()) {
-  const { created, prepared, deliveries, candidate } = await transaction((tx) =>
+  const { created, prepared, deliveries, candidate, pendingOwners } = await transaction((tx) =>
     buildReminders(tx, date),
   );
+  // Release the shared transaction lock between accounts.
+  for(const owner of pendingOwners) await transaction(tx=>settle(tx,owner,Math.floor(date.getTime()/60000)));
   let delivered = 0,
     failed = 0;
   if (candidate) {

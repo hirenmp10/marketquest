@@ -89,7 +89,7 @@ test.beforeAll(async () => {
     {
       env: {
         ...process.env,
-        APP_MODE: "preview",
+        APP_MODE: "preview", MQ_V4_SECRET: randomBytes(32).toString("hex"), MQ_V4_EPOCH: "28000000",
         APP_ORIGIN: origin,
         MQ_DATA_DIR: dir,
         MQ_PREVIEW_KEY_SHA256: createHash("sha256").update(key).digest("hex"),

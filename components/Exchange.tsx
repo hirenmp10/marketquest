@@ -66,7 +66,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
         <PageHead
           eyebrow="PAPER TRADING"
           title="Virtual portfolio"
-          sub="Review your positions, track exposure and record the reasoning behind a decision."
+          sub="Fictional companies and virtual rupees. Review exposure and record your reasoning."
         />
         <div className="stats">
           {[
@@ -83,14 +83,14 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
         </div>
         <div className="dashboard-grid">
           <section className="panel feature">
-            <h2>Portfolio equity</h2>
+            <h2>Portfolio equity</h2><small className="fictional-label">Fictional · Virtual ₹</small>
             <EquityChart values={s.equity} />
             <small>
               96 simulator minutes · Maximum drawdown {(draw * 100).toFixed(2)}%
             </small>
           </section>
           <section className="panel feature">
-            <h2>Profit & loss</h2>
+            <h2>Profit & loss</h2><small className="fictional-label">Fictional · Virtual ₹</small>
             <p>
               Realized <b>{money(s.wallet.realized, 2)}</b>
             </p>
@@ -104,7 +104,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
         </div>
         <section className="panel feature">
           <div className="cardhead">
-            <h2 data-tour-anchor="wallet">Holdings & exposure</h2>
+            <h2 data-tour-anchor="wallet">Holdings & exposure</h2><small className="fictional-label">Fictional · Virtual ₹</small>
             <button className="textlink" onClick={() => go("market")}>
               Open market
               <ArrowUpRight size={14} />
@@ -323,7 +323,7 @@ export default function Exchange({ portfolio }: { portfolio: boolean }) {
         </details>
       </section>
       <section className="panel feature">
-        <h2>Company directory</h2>
+        <h2>Company directory</h2><small className="fictional-label">Fictional · Virtual ₹</small>
         <div className="filters">
           <label className="search">
             <Search size={16} />

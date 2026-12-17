@@ -95,7 +95,7 @@ const input = z.union([
 const localKey = randomBytes(32).toString("hex");
 function signingKey() {
   const key =
-    process.env.MARKET_MODEL_KEY ||
+    process.env.MQ_V4_SECRET ||
     (process.env.APP_MODE === "local" || process.env.NODE_ENV === "test"
       ? localKey
       : undefined);

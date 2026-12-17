@@ -360,7 +360,7 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     /\b(?:which|what|best)\b.{0,40}\b(?:stock|shares?|fund|crypto)\b.{0,23}\b(?:buy|sell|invest)\b|\bshould i \b(?:buy|sell|invest)\b|\b(?:guaranteed returns?|stock tips|today.s price|current share price)\b/i;
   if (advice.test(question))
     return {
-      text: "Compare cash flow with reported profit, debt with borrowing costs, and the price with several possible outcomes. Check concentration, fees and the loss you could bear. I cannot give a buy or sell signal. For a real investment recommendation, speak to a registered adviser.",
+      text: "In this fictional market, compare cash flow with reported profit, debt with borrowing costs, and the price with several possible outcomes. Check concentration, fees and the loss you could bear. I cannot give a buy or sell signal. For a real investment recommendation, speak to a registered adviser.",
       topics: [],
       suggestions: [],
     };
@@ -372,7 +372,7 @@ export async function coach(tx: Tx, owner: string, data: Input) {
     const report=quote.report;
     if(report) return {
       title:company.name+" · fictional market",topics:["7-3"],level:data.level??"Foundation" as const,suggestions:[],
-      text:company.symbol+" changed "+quote.change.toFixed(2)+"% over 60 simulated minutes. The latest announcement was “"+report.headline+"”. Profit after interest was "+money(report.profit-report.interest)+" versus "+money(report.expected)+" expected. The announcement may already have been reflected in the price. Sector demand, sentiment and independent shocks also affect the quote. A single move cannot prove its cause or forecast the next one.",
+      text:"Fictional market · Virtual ₹ only. "+company.symbol+" changed "+quote.change.toFixed(2)+"% over 60 simulated minutes. The latest announcement was “"+report.headline+"”. Profit after interest was "+money(report.profit-report.interest)+" versus "+money(report.expected)+" expected. The announcement may already have been reflected in the price. Sector demand, sentiment and independent shocks also affect the quote. A single move cannot prove its cause or forecast the next one.",
       pathLinks:[{id:"7-3",title:"Income and cash flow"},{id:"9-3",title:"Drawdown and volatility"}]
     };
   }

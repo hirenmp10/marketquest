@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { DomainError, type Tx } from "./db";
-import { economy, modelFor } from "./economy";
-import { companies, synthetic, tickNow, orderBook, type Company } from "./market";
+import { economy, marketPin, modelFor } from "./economy";
+import {
+  companies,
+  synthetic,
+  tickNow,
+  orderBook,
+  type Company,
+} from "./market";
 import { z } from "zod";
 export const orderInput = z
   .object({
@@ -46,10 +52,34 @@ const ruleSchema = z.object({
   slippage: z.coerce.number().int().min(0).max(200),
 });
 export async function marketRules(tx: Tx) {
+  const rules = await readRules(tx);
+  const pin = marketPin(rules);
+  const [saved] = await tx.rows<{ value: string }>(
+    "SELECT value FROM settings WHERE key='market_v4_commitment'",
+  );
+  if (
+    !saved &&
+    !process.env.VERCEL &&
+    (process.env.APP_MODE !== "hosted" ||
+      process.env.MQ_AUTH_AUDIT === "loopback")
+  ) {
+    await tx.run("INSERT INTO settings VALUES('market_v4_commitment',?)", [
+      pin,
+    ]);
+  } else if (saved?.value !== pin)
+    throw new DomainError(
+      "Market configuration mismatch. Trading paused.",
+      503,
+    );
+  return rules;
+}
+async function readRules(tx: Tx) {
   const [saved] = await tx.rows<{ value: string }>(
     "SELECT value FROM settings WHERE key='market_rules'",
   );
   if (saved) return ruleSchema.parse(JSON.parse(saved.value));
+  if (process.env.VERCEL)
+    throw new DomainError("Missing market rules. Trading paused.", 503);
   const [existingFills] = await tx.rows("SELECT id FROM orders LIMIT 1");
   const rules = ruleSchema.parse({
     version: existingFills ? 1 : 3,
@@ -66,11 +96,17 @@ export async function marketRules(tx: Tx) {
 type Rules = z.infer<typeof ruleSchema>;
 export const fee = (gross: number, bps = 10) =>
   Math.ceil((gross * bps) / 10000);
-export function execution(c: Company, t: number, side: string, rules: Rules, qty: number) {
-  const model=modelFor(rules);
-  if(model && t>model.start) {
-    const prices=orderBook(economy(model).quote(c,t),qty,rules.slippage);
-    return side==="buy" ? prices.buy : prices.sell;
+export function execution(
+  c: Company,
+  t: number,
+  side: string,
+  rules: Rules,
+  qty: number,
+) {
+  const model = modelFor(rules);
+  if (model && t > model.start) {
+    const prices = orderBook(economy(model).quote(c, t), qty, rules.slippage);
+    return side === "buy" ? prices.buy : prices.sell;
   }
   const price = synthetic(rules.seed, rules.version, rules.eventMinutes).quote(
     c,
@@ -147,45 +183,123 @@ export async function settle(
   t = tickNow(),
   savedRules?: Rules,
 ) {
-  const pending = await tx.rows<Order & { last_tick: number | null }>(
-    "SELECT o.*,c.last_tick FROM orders o LEFT JOIN order_checks c ON c.order_id=o.id WHERE o.owner=? AND o.status='pending' ORDER BY o.tick,o.id",
-    [owner],
-  );
   const rules = savedRules ?? (await marketRules(tx));
-  const matches: { order: Order; price: number; tick: number }[] = [];
-  for (const o of pending) {
-    const c = companies.find((x) => x.symbol === o.symbol)!;
-    // Legacy quotes repeat after a full cycle. New orders explicitly expire after one simulated day.
-    const model = modelFor(rules);
-    const transition = model ? Math.max(model.start + 1, o.tick) : Infinity;
-    const expiry = transition + 1439;
-    const end = Math.min(t, expiry);
-    const legacyEnd = o.tick + (rules.version >= 3 ? 10080 : 720);
-    const start = o.last_tick === null ? o.tick : o.last_tick + 1;
-    for (let i = start; i <= end; i++) {
-      if (i > legacyEnd && i < transition) {
-        if (transition > end) break;
-        i = transition;
+  const model = modelFor(rules);
+  const engine = economy(model);
+  // Do not let a newer fill overtake an unchecked minute, even across retries.
+  type Row = Order & { cursor: number };
+  const rows = await tx.rows<Row>(
+    `SELECT o.*,COALESCE(c.last_tick+1,o.tick) AS cursor
+     FROM orders o LEFT JOIN order_checks c ON c.order_id=o.id
+     WHERE o.owner=? AND o.status='pending' AND COALESCE(c.last_tick+1,o.tick)<=?
+     ORDER BY COALESCE(c.last_tick+1,o.tick),o.tick,o.id LIMIT 129`,
+    [owner, t],
+  );
+  if (!rows.length) return true;
+  const boundary = rows[128]?.cursor ?? Infinity;
+  const first = rows[0].cursor;
+  // If tied at the page boundary, only visit that minute in original order.
+  const end = Math.min(t, boundary === first ? first : boundary - 1);
+  const page = rows
+    .slice(0, 128)
+    .filter((o) => o.cursor <= end)
+    .sort((a, b) => a.tick - b.tick || (a.id < b.id ? -1 : 1));
+  const expired: string[] = [];
+  const checks = new Map<string, number>();
+  const active = new Set(page);
+  const symbols = new Map(companies.map((c) => [c.symbol as string, c]));
+  const prices = new Map<string, ReturnType<typeof orderBook>>();
+  let visits = 0,
+    fills = 0,
+    unique = 0;
+  let complete = rows.length <= 128;
+  const deadline = performance.now() + 160;
+  sweep: for (let i = first; i <= end && active.size; i++) {
+    let next = Infinity;
+    for (const o of active) {
+      if (o.cursor > i) {
+        next = Math.min(next, o.cursor);
+        continue;
       }
-      const price = execution(c, i, o.side, rules, o.qty);
+      const expiry = Math.max(model.start + 1, o.tick) + 1439;
+      if (i > expiry) {
+        expired.push(o.id);
+        active.delete(o);
+        continue;
+      }
+      const legacyEnd = o.tick + (rules.version >= 3 ? 10080 : 720);
+      const c = symbols.get(o.symbol)!;
+      // The clamped close is at least 100 paise and at most base * exp(2).
+      // Reject only mathematically impossible caps, never infer from a sample.
+      if (
+        i > model.start &&
+        (o.side === "buy"
+          ? o.cap < 100
+          : o.cap > Math.ceil(c.base * Math.exp(2)))
+      ) {
+        if (t > expiry) expired.push(o.id);
+        else checks.set(o.id, t);
+        active.delete(o);
+        continue;
+      }
+      if (i <= model.start && i > legacyEnd) {
+        const skip = Math.min(t, model.start);
+        checks.set(o.id, skip);
+        o.cursor = skip + 1;
+        next = Math.min(next, o.cursor);
+        continue;
+      }
+      if (
+        visits >= 16000 ||
+        fills >= 8 ||
+        unique >= 2048 ||
+        (visits > 0 && visits % 32 === 0 && performance.now() >= deadline)
+      ) {
+        complete = false;
+        break sweep;
+      }
+      visits++;
+      let price: number;
+      if (i <= model.start) price = execution(c, i, o.side, rules, o.qty);
+      else {
+        const k = c.symbol + "/" + i + "/" + o.qty;
+        let book = prices.get(k);
+        if (!book) {
+          book = orderBook(engine.quote(c, i), o.qty, rules.slippage);
+          prices.set(k, book);
+          unique++;
+        }
+        price = o.side === "buy" ? book.buy : book.sell;
+      }
       if (o.side === "buy" ? price <= o.cap : price >= o.cap) {
-        matches.push({ order: o, price, tick: i });
-        break;
+        await fill(tx, owner, o, price, i, rules);
+        fills++;
+        active.delete(o);
+        checks.delete(o.id);
+      } else {
+        checks.set(o.id, i);
+        o.cursor = i + 1;
+        next = Math.min(next, o.cursor);
       }
     }
-    if (t > expiry && !matches.some(({order})=>order.id===o.id)) {
-      await tx.run("UPDATE orders SET status='cancelled' WHERE id=? AND status='pending'",[o.id]);
-    }
-    if (start <= end)
-      await tx.run(
-        "INSERT INTO order_checks VALUES(?,?) ON CONFLICT(order_id) DO UPDATE SET last_tick=excluded.last_tick",
-        [o.id, end],
-      );
+    if (next > i + 1) i = next - 1;
   }
-  // Orders can cross on different simulated minutes between two visits.
-  matches.sort((a, b) => a.tick - b.tick);
-  for (const match of matches)
-    await fill(tx, owner, match.order, match.price, match.tick, rules);
+  for (const id of expired) checks.delete(id);
+  if (expired.length)
+    await tx.run(
+      "UPDATE orders SET status='cancelled' WHERE status='pending' AND owner=? AND id IN (" +
+        expired.map(() => "?").join(",") +
+        ")",
+      [owner, ...expired],
+    );
+  if (checks.size)
+    await tx.run(
+      "INSERT INTO order_checks(order_id,last_tick) VALUES " +
+        Array.from(checks, () => "(?,?)").join(",") +
+        " ON CONFLICT(order_id) DO UPDATE SET last_tick=excluded.last_tick",
+      [...checks].flat(),
+    );
+  return complete;
 }
 export async function place(tx: Tx, owner: string, raw: Ticket, t = tickNow()) {
   const a = orderInput.parse(raw);
@@ -208,7 +322,11 @@ export async function place(tx: Tx, owner: string, raw: Ticket, t = tickNow()) {
     throw new DomainError("Quote expired. Refresh the exchange.", 409);
   if ((a.kind === "limit") !== a.cap > 0)
     throw new DomainError("Enter a valid limit price");
-  await settle(tx, owner, t);
+  if (!(await settle(tx, owner, t)))
+    throw new DomainError(
+      "Reconciling virtual orders. Refresh before trading.",
+      409,
+    );
   const b = await book(tx, owner);
   const rules = await marketRules(tx);
   const price = execution(
@@ -242,7 +360,11 @@ export async function place(tx: Tx, owner: string, raw: Ticket, t = tickNow()) {
   return id;
 }
 export async function cancel(tx: Tx, owner: string, id: string) {
-  await settle(tx, owner);
+  if (!(await settle(tx, owner)))
+    throw new DomainError(
+      "Reconciling virtual orders. Refresh before cancelling.",
+      409,
+    );
   const [o] = await tx.rows<Order>(
     "SELECT status FROM orders WHERE id=? AND owner=?",
     [id, owner],

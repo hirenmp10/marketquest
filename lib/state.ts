@@ -17,7 +17,7 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
   const t = tickNow();
   const day = dayIST();
   const rules = await marketRules(tx);
-  await settle(tx, id, t, rules);
+  const reconciling = !(await settle(tx, id, t, rules));
   const model = modelFor(rules);
   const key = [t, rules.seed, rules.version, rules.eventMinutes, model?.start, model?.key].join("/");
   if (latestQuotes?.key !== key) {
@@ -178,6 +178,7 @@ export async function snapshot(tx: Tx, id: string, privateLearning: PrivateLearn
   return {
     eventMinutes: rules.version >= 3 ? rules.eventMinutes : 180,
     marketVersion: model && t>model.start ? 4 : rules.version,
+    reconciling,
     tradingCosts: {fee:rules.fee,slippage:rules.slippage},
     studyPlan,
     expenseMonth: month.total,

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,8 +20,8 @@ export default defineConfig({
     reuseExistingServer: false,
     env: {
       APP_MODE: "local",
-      MARKET_MODEL_KEY: "playwright-only-key-controlled-market-fixture",
-      MARKET_MODEL_START: "28000000",
+      MQ_V4_SECRET: randomBytes(32).toString("hex"),
+      MQ_V4_EPOCH: "28000000",
       MQ_DATA_DIR: mkdtempSync(join(tmpdir(), "mq-browser-")),
       CRON_SECRET: "local-test-scheduler",
     },

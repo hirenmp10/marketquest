@@ -5,7 +5,7 @@ export default function OrderHistory() {
   const { s, cmd } = useGame();
   return (
     <section className="panel feature">
-      <h2>Order history</h2>
+      <h2>Order history</h2><small className="fictional-label">Fictional trades · Virtual ₹</small>
       {s.orders.length ? (
         <div className="tablewrap">
           <table>

@@ -499,8 +499,9 @@ export default function Game({
         <nav className="railnav" aria-label="Workspace navigation">{primaryLinks()}</nav>
       </aside>
       <div className="mainwrap">
-        <header className="topbar">
+        <header className={"topbar"+(section==="market"?" market-bar":"")}>
           <div className="crumb"><b>{titles[v]}</b></div>
+          {section==="market" && <small className="fictional-label">Fictional market · Virtual ₹</small>}
           <div className="topactions">
             <span className="mode">
               <i />
@@ -516,6 +517,7 @@ export default function Game({
           </div>
         </header>
         <main id="main" tabIndex={-1}>
+          {s?.reconciling && <p role="status">Virtual orders are reconciling. Balances are provisional. <button className="textlink" disabled={busy} onClick={()=>void cmd("state")}>Continue reconciliation</button></p>}
           {s && tabs.length > 0 && (
             <nav className="section-tabs" aria-label={section === "learn" ? "Inside Learn" : "Inside Market"}>
               {tabs.map(([destination, name]) => (

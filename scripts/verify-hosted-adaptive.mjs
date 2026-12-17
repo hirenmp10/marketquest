@@ -168,6 +168,7 @@ async function verify() {
   }
 
   try {
+    if(process.env.MQ_VERIFY_ECONOMY_ONLY==="1")await (await import("./verify-economy.mjs")).checkPin(sql);
     let landing;
     for (let attempt = 0; attempt < 20 && !landing; attempt++) {
       const response = await fetch(endpoint, {
@@ -190,10 +191,10 @@ async function verify() {
     assert.equal(initial.privateLearning, "guardian");
     assert.equal(beginner.privateLearning, null);
     assert.equal(beginner.next, "1-1");
-    if (process.env.MARKET_MODEL_KEY) {
+    if (process.env.MQ_V4_SECRET) {
       assert.equal(beginner.marketVersion,4);
       assert.ok(beginner.market.every(company=>company.report && company.bars.length===96));
-      assert.ok(!JSON.stringify(beginner).includes(process.env.MARKET_MODEL_KEY));
+      assert.ok(!JSON.stringify(beginner).includes(process.env.MQ_V4_SECRET));
       const {result: explanation}=await command("coach",guard.token,{question:"Why did PRSM move?"});
       assert.match(explanation.text,/fictional|announcement/i);
       const {result: first}=await command("replay",adult.token,{index:1});
@@ -271,11 +272,12 @@ async function verify() {
     assert.equal(existing.wallet.holdings[0].qty, 2);
 
     if(process.env.MQ_VERIFY_ECONOMY_ONLY === "1"){
-      assert.ok(process.env.MARKET_MODEL_KEY);
+      assert.ok(process.env.MQ_V4_SECRET);
       assert.equal(process.env.MQ_ISOLATED_REVIEW,"true");
       assert.equal(existing.wallet.cash+existing.wallet.holdings[0].basis,ready.wallet.cash);
       const {result: summary}=await command("coach", guard.token,{question:"Explain my portfolio concentration and fees",portfolio:true});
       assert.match(summary.text,/100.0% of invested value/);
+      if(process.env.MQ_BENCHMARK==="1")await (await import("./verify-economy.mjs")).checkSettlement(sql,adult);
       console.log("Hosted isolated fill, wallet reconciliation and consented concentration check passed.");
       return;
     }
