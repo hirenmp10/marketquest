@@ -1,41 +1,26 @@
-name: Verify frozen fictional economy
+name: Verify pinned iPhone WebKit suite
 on:
   push:
     branches: [audit/economy-fixture]
 permissions:
   contents: read
 jobs:
-  auth-audit-fixture:
+  iphone-webkit-linux:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [chromium, webkit]
     env:
-      MQ_ENGINE: ${{ matrix.engine }}
-      MQ_TOUR_SCREENSHOTS: test-results/onboarding-${{ matrix.engine }}
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3f55c63a4cbe653ff73882ba17d49671c5003d83
+          ref: 5bbdab719699df027cf6f24d4848637e0c77f2ef
           persist-credentials: false
-      - run: |
-          test "$(git rev-parse HEAD)" = 3f55c63a4cbe653ff73882ba17d49671c5003d83
-          echo "MARKET_MODEL_START=28000000" >> "$GITHUB_ENV"
-          echo "MARKET_MODEL_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+      - run: test "$(git rev-parse HEAD)" = 5bbdab719699df027cf6f24d4848637e0c77f2ef
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps "$MQ_ENGINE"
-      - run: scripts/run-auth-audit-fixture.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: onboarding-${{ matrix.engine }}
-          path: test-results/onboarding-${{ matrix.engine }}/
-          if-no-files-found: ignore
-          retention-days: 14
+      - run: npm run build
+      - run: npx playwright install --with-deps webkit
+      - run: npm run test:e2e -- tests/e2e/mobile.spec.ts --browser=webkit -g 'iPhone 13'
